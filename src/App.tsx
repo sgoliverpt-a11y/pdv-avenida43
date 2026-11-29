@@ -1,6 +1,7 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { supabaseConfigurado } from './lib/supabase'
 import { Pdv } from './pdv/Pdv'
+import { Admin } from './admin/Admin'
 
 function Inicio() {
   return (
@@ -17,22 +18,12 @@ function Inicio() {
   )
 }
 
-function EmBreve({ titulo }: { titulo: string }) {
-  return (
-    <main className="inicio">
-      <h1>{titulo}</h1>
-      <p>Em construção.</p>
-      <Link to="/">Voltar</Link>
-    </main>
-  )
-}
-
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Inicio />} />
       <Route path="/pdv/*" element={<Pdv />} />
-      <Route path="/admin/*" element={<EmBreve titulo="Back office" />} />
+      <Route path="/admin/*" element={<Admin />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

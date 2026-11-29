@@ -1,0 +1,142 @@
+// Fiados: quem está devendo, extrato por dia, imprimir e receber pagamento
+import { useEffect, useState } from 'react'
+import { dbLocal } from '../lib/db-local'
+import { extratoFiado, imprimirExtrato, porDia, receberFiado, saldosFiado, type Extrato, type SaldoFiado } from '../lib/fiado'
+import type { FormaPagamento, Funcionario } from '../lib/tipos'
+import { brl, dataHora, lerNumero, qtd, semAcento } from '../lib/util'
+
+type Periodo = 'tudo' | 'mes' | '30' | '7'
+const inicio = (p: Periodo) => {
+  if (p === 'tudo') return null
+  const d = new Date()
+  if (p === 'mes') return new Date(d.getFullYear(), d.getMonth(), 1).toISOString()
+  d.setDate(d.getDate() - Number(p)); d.setHours(0, 0, 0, 0)
+  return d.toISOString()
+}
+
+export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; onVoltar: () => void }) {
+  const [lista, setLista] = useState<SaldoFiado[]>([])
+  const [busca, setBusca] = useState('')
+  const [todos, setTodos] = useState(false)
+  const [erro, setErro] = useState('')
+  const [aberto, setAberto] = useState<SaldoFiado | null>(null)
+  const [periodo, setPeriodo] = useState<Periodo>('tudo')
+  const [extrato, setExtrato] = useState<Extrato | null>(null)
+  const [formas, setFormas] = useState<FormaPagamento[]>([])
+  const [recebendo, setRecebendo] = useState(false)
+  const [valor, setValor] = useState('')
+  const [forma, setForma] = useState<FormaPagamento | null>(null)
+  const [aviso, setAviso] = useState('')
+
+  const carregar = () => {
+    setErro('')
+    saldosFiado().then(setLista).catch((e) => setErro(navigator.onLine ? (e as Error).message : 'Os fiados precisam de internet para juntar os 4 celulares.'))
+  }
+  useEffect(carregar, [])
+  useEffect(() => { void dbLocal.formas.toArray().then((l) => setFormas(l.filter((f) => f.tipo !== 'fiado').sort((a, b) => a.ordem - b.ordem))) }, [])
+  useEffect(() => {
+    if (!aberto) { setExtrato(null); return }
+    setErro('')
+    extratoFiado({ id: aberto.cliente_id, nome: aberto.nome }, inicio(periodo)).then(setExtrato).catch((e) => setErro((e as Error).message))
+  }, [aberto, periodo])
+
+  async function receber() {
+    const v = lerNumero(valor)
+    if (!aberto || !forma || !v || v <= 0) return
+    try {
+      await receberFiado({ id: aberto.cliente_id, nome: aberto.nome }, v, forma, funcionario)
+      setRecebendo(false); setValor(''); setForma(null)
+      setAviso(`Pagamento de ${brl(v)} registrado.`)
+      const novo = await extratoFiado({ id: aberto.cliente_id, nome: aberto.nome }, inicio(periodo))
+      setExtrato(novo)
+      carregar()
+    } catch (e) { setErro('Não registrou: ' + (e as Error).message) }
+  }
+
+  async function imprimir() {
+    if (!extrato) return
+    await imprimirExtrato(extrato)
+    setAviso('Extrato enviado para a impressora.')
+  }
+
+  const termo = semAcento(busca.trim())
+  const visiveis = lista.filter((s) => (todos || s.saldo > 0.004) && (!termo || semAcento(s.nome).includes(termo)))
+  const totalDevendo = lista.reduce((t, s) => t + Math.max(0, s.saldo), 0)
+
+  return (
+    <div className="pdv">
+      <header className="barra">
+        <button className="icone" onClick={aberto ? () => { setAberto(null); setAviso(''); setRecebendo(false) } : onVoltar} aria-label="Voltar">←</button>
+        <span className="titulo">{aberto ? aberto.nome : 'Fiados'}</span>
+        <button className="icone" onClick={aberto ? imprimir : carregar} aria-label={aberto ? 'Imprimir extrato' : 'Atualizar'}>{aberto ? '🖨' : '⟳'}</button>
+      </header>
+      {aviso && <div className="faixa-cliente">{aviso}</div>}
+      {erro && <p className="erro centro">{erro}</p>}
+      {!aberto ? (
+        <>
+          <div className="filtros">
+            <input placeholder="Buscar cliente" value={busca} onChange={(e) => setBusca(e.target.value)} />
+            <button className={todos ? 'chip ativo' : 'chip'} onClick={() => setTodos(!todos)}>{todos ? 'Todos' : 'Devendo'}</button>
+          </div>
+          <div className="total-geral faixa"><span>Total a receber</span><b>{brl(totalDevendo)}</b></div>
+          <ul className="itens lista">
+            {visiveis.map((s) => (
+              <li key={s.cliente_id}><button className="item" onClick={() => { setAberto(s); setAviso('') }}>
+                <span>{s.nome}<small>{s.ultima_compra ? 'Última compra ' + dataHora(s.ultima_compra) : 'Sem compras'}</small></span>
+                <b className={s.saldo > 0 ? 'devendo' : ''}>{brl(s.saldo)}</b>
+              </button></li>
+            ))}
+            {!visiveis.length && !erro && <li className="vazio">Ninguém devendo.</li>}
+          </ul>
+        </>
+      ) : (
+        <div className="cobranca">
+          <div className="chips">
+            {([['tudo', 'Tudo'], ['mes', 'Este mês'], ['30', '30 dias'], ['7', '7 dias']] as [Periodo, string][]).map(([p, n]) => (
+              <button key={p} className={p === periodo ? 'chip ativo' : 'chip'} onClick={() => setPeriodo(p)}>{n}</button>
+            ))}
+          </div>
+          {!extrato ? <p className="suave centro">Carregando…</p> : (
+            <>
+              {porDia(extrato.compras).map((g) => (
+                <section key={g.dia} className="cartao">
+                  <div className="total-geral"><span>{g.dia}</span><b>{brl(g.total)}</b></div>
+                  {g.compras.map((c) => (
+                    <ul key={c.id} className="itens">
+                      {c.itens.map((i, k) => (
+                        <li key={k}><div className="item"><span>{i.descricao}<small>{qtd(i.quantidade, i.vendido_por === 'peso')} x {brl(i.preco_unitario)}{k === 0 && ` · #${c.numero}${c.pendente ? ' (não enviada)' : ''}`}</small></span><b>{brl(i.total)}</b></div></li>
+                      ))}
+                    </ul>
+                  ))}
+                </section>
+              ))}
+              {!extrato.compras.length && <p className="suave centro">Nenhuma compra fiado no período.</p>}
+              {!!extrato.pagamentos.length && (
+                <section className="cartao">
+                  <h3>Pagamentos</h3>
+                  {extrato.pagamentos.map((p) => <div key={p.id} className="total-geral"><span>{dataHora(p.criado_em)} · {p.forma_nome}</span><b>-{brl(p.valor)}</b></div>)}
+                </section>
+              )}
+              <div className="total-geral grande-total"><span>Total devendo</span><b className="devendo">{brl(extrato.saldo)}</b></div>
+              {recebendo ? (
+                <div className="form cartao">
+                  <label>Valor pago (R$)<input inputMode="decimal" autoFocus placeholder={brl(extrato.saldo)} value={valor} onChange={(e) => setValor(e.target.value)} /></label>
+                  <div className="formas">{formas.map((f) => <button key={f.id} className={f.id === forma?.id ? 'forma ativa' : 'forma'} onClick={() => setForma(f)}>{f.nome}</button>)}</div>
+                  <div className="grade-botoes dupla">
+                    <button className="botao secundario" onClick={() => setRecebendo(false)}>Cancelar</button>
+                    <button className="botao" disabled={!forma || !(lerNumero(valor)! > 0)} onClick={receber}>Registrar</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grade-botoes dupla">
+                  <button className="botao secundario" onClick={imprimir}>Imprimir extrato</button>
+                  <button className="botao" disabled={extrato.saldo <= 0} onClick={() => { setRecebendo(true); setValor(String(extrato.saldo).replace('.', ',')) }}>Receber pagamento</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

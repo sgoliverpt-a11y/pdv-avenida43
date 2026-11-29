@@ -1,0 +1,137 @@
+// PDV no celular: conta da loja → qual celular → quem está vendendo → vendas.
+// Mantém o catálogo atualizado, sobe as vendas pendentes e roda a fila de impressão.
+import { useCallback, useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { dbLocal, lerParametro } from '../lib/db-local'
+import { iniciarFilaAutomatica } from '../lib/fila'
+import { baixarCatalogo, enviarPendentes } from '../lib/sincronizar'
+import type { Dispositivo, Funcionario } from '../lib/tipos'
+import { dataHora } from '../lib/util'
+import { EscolherDispositivo, EscolherFuncionario, LoginLoja } from './Entrada'
+import { Vendas } from './Vendas'
+import { Recibos } from './Recibos'
+import { Fiados } from './Fiados'
+import { Impressoras } from './Impressoras'
+import './pdv.css'
+
+type Tela = 'vendas' | 'recibos' | 'fiados' | 'impressoras'
+const CHAVE_FUNC = 'funcionario'
+// Fica logado neste celular até alguém tocar em Trocar funcionário ou Sair
+const lerFunc = (): Funcionario | null => { try { return JSON.parse(localStorage.getItem(CHAVE_FUNC) || 'null') } catch { return null } }
+
+export function Pdv() {
+  const [fase, setFase] = useState<'carregando' | 'login' | 'catalogo' | 'dispositivo' | 'pronto'>('carregando')
+  const [erro, setErro] = useState('')
+  const [dispositivo, setDispositivo] = useState<Dispositivo | null>(null)
+  const [funcionario, setFuncionario] = useState<Funcionario | null>(lerFunc)
+  const [tela, setTela] = useState<Tela>('vendas')
+  const [menu, setMenu] = useState(false)
+  const [pendentes, setPendentes] = useState(0)
+  const [catalogoEm, setCatalogoEm] = useState<string | null>(null)
+  const [online, setOnline] = useState(navigator.onLine)
+
+  const iniciar = useCallback(async () => {
+    setErro('')
+    const { data } = await supabase.auth.getSession()
+    if (!data.session) { setFase('login'); return }
+    const dispId = await lerParametro<number>('dispositivo_id')
+    const temCatalogo = !!(await lerParametro<string>('catalogo_em'))
+    if (!temCatalogo) {
+      setFase('catalogo')
+      try { await baixarCatalogo(dispId) } catch (e) { setErro('Não consegui baixar o catálogo: ' + (e as Error).message); return }
+    } else {
+      void baixarCatalogo(dispId).then(() => lerParametro<string>('catalogo_em').then((v) => setCatalogoEm(v ?? null))).catch(() => {})
+    }
+    setCatalogoEm((await lerParametro<string>('catalogo_em')) ?? null)
+    const d = dispId ? await dbLocal.dispositivos.get(dispId) : undefined
+    if (!d) { setFase('dispositivo'); return }
+    setDispositivo(d)
+    setFase('pronto')
+  }, [])
+
+  useEffect(() => { void iniciar() }, [iniciar])
+
+  // Sobe vendas pendentes e roda a fila de impressão enquanto o app está aberto
+  useEffect(() => {
+    if (fase !== 'pronto') return
+    const contar = () => { void dbLocal.vendas.where('sincronizada').equals(0).count().then(setPendentes) }
+    const subir = () => { void enviarPendentes().catch(() => {}).finally(contar) }
+    subir()
+    const t = setInterval(subir, 30000)
+    const on = () => { setOnline(true); subir() }
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    const pararFila = iniciarFilaAutomatica()
+    return () => { clearInterval(t); window.removeEventListener('online', on); window.removeEventListener('offline', off); pararFila() }
+  }, [fase])
+
+  useEffect(() => { if (menu) void dbLocal.vendas.where('sincronizada').equals(0).count().then(setPendentes) }, [menu])
+
+  function entrouFuncionario(f: Funcionario) {
+    try { localStorage.setItem(CHAVE_FUNC, JSON.stringify(f)) } catch { /* sem armazenamento */ }
+    setFuncionario(f)
+  }
+
+  function trocarFuncionario() {
+    try { localStorage.removeItem(CHAVE_FUNC) } catch { /* sem armazenamento */ }
+    setFuncionario(null); setMenu(false); setTela('vendas')
+  }
+
+  async function atualizarCatalogo() {
+    setMenu(false)
+    try { await baixarCatalogo(dispositivo?.id); setCatalogoEm((await lerParametro<string>('catalogo_em')) ?? null); location.reload() }
+    catch (e) { alert('Sem internet ou erro: ' + (e as Error).message) }
+  }
+
+  async function sair() {
+    if (pendentes && !confirm(`Há ${pendentes} venda(s) ainda não enviadas. Sair mesmo assim? Elas continuam salvas no celular.`)) return
+    if (!pendentes && !confirm('Sair da conta da loja neste celular?')) return
+    await supabase.auth.signOut()
+    trocarFuncionario()
+    setFase('login')
+  }
+
+  if (fase === 'carregando') return <main className="entrada"><p className="suave">Abrindo…</p></main>
+  if (fase === 'login') return <LoginLoja onEntrou={() => void iniciar()} />
+  if (fase === 'catalogo') return (
+    <main className="entrada">
+      <img src="/logo-192.png" alt="" width="96" height="96" />
+      {erro ? <><p className="erro">{erro}</p><button className="botao" onClick={() => void iniciar()}>Tentar de novo</button></>
+        : <p className="suave">Baixando produtos e clientes para vender sem internet…</p>}
+    </main>
+  )
+  if (fase === 'dispositivo') return <EscolherDispositivo onEscolheu={(d) => { setDispositivo(d); setFase('pronto') }} />
+  if (!funcionario) return <EscolherFuncionario onEntrou={entrouFuncionario} />
+
+  const ir = (t: Tela) => { setTela(t); setMenu(false) }
+  return (
+    <>
+      {tela === 'vendas' && <Vendas funcionario={funcionario} onMenu={() => setMenu(true)} />}
+      {tela === 'recibos' && <Recibos onVoltar={() => setTela('vendas')} />}
+      {tela === 'fiados' && <Fiados funcionario={funcionario} onVoltar={() => setTela('vendas')} />}
+      {tela === 'impressoras' && <Impressoras onVoltar={() => setTela('vendas')} />}
+      {menu && (
+        <div className="modal lateral" onClick={() => setMenu(false)}>
+          <nav className="menu" onClick={(e) => e.stopPropagation()}>
+            <div className="menu-topo">
+              <img src="/logo-192.png" alt="" width="48" height="48" />
+              <div><b>{funcionario.nome}</b><small>{dispositivo?.nome} · {online ? 'online' : 'sem internet'}</small></div>
+            </div>
+            <button onClick={() => ir('vendas')}>🛒 Vendas</button>
+            <button onClick={() => ir('recibos')}>🧾 Recibos</button>
+            <button onClick={() => ir('fiados')}>📒 Fiados</button>
+            <button onClick={() => ir('impressoras')}>🖨 Impressoras</button>
+            <button onClick={atualizarCatalogo}>⟳ Atualizar produtos</button>
+            <button onClick={trocarFuncionario}>👤 Trocar funcionário</button>
+            <button onClick={sair}>⎋ Sair da conta da loja</button>
+            <p className="suave menu-rodape">
+              {pendentes ? `${pendentes} venda(s) aguardando internet` : 'Todas as vendas enviadas'}
+              {catalogoEm && <><br />Produtos de {dataHora(catalogoEm)}</>}
+            </p>
+          </nav>
+        </div>
+      )}
+    </>
+  )
+}

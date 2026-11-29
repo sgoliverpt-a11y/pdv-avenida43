@@ -21,7 +21,12 @@ export default defineConfig({
           { src: '/logo-512.png', sizes: '512x512', type: 'image/png' },
         ],
       },
-      workbox: { navigateFallback: '/index.html' },
+      workbox: {
+        navigateFallback: '/index.html',
+        // Fotos, logo e telas ficam no celular para vender sem internet
+        globPatterns: ['**/*.{js,css,html,png,webp,svg,webmanifest}'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+      },
     }),
   ],
 })

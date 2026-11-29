@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { dbLocal, gravarParametro } from '../lib/db-local'
 import type { Dispositivo, Funcionario } from '../lib/tipos'
-import { sha256 } from '../lib/util'
 
 export function LoginLoja({ onEntrou }: { onEntrou: () => void }) {
   const [email, setEmail] = useState('')
@@ -54,41 +53,31 @@ export function EscolherDispositivo({ onEscolheu }: { onEscolheu: (d: Dispositiv
   )
 }
 
+// PIN único da loja (pedido da família: um PIN só para todos, sem PIN por pessoa)
+const PIN_LOJA = '1234'
+
 export function EscolherFuncionario({ onEntrou }: { onEntrou: (f: Funcionario) => void }) {
   const [lista, setLista] = useState<Funcionario[]>([])
   const [sel, setSel] = useState<Funcionario | null>(null)
   const [pin, setPin] = useState('')
-  const [primeiro, setPrimeiro] = useState('') // ao criar PIN: guarda a 1ª digitação
   const [erro, setErro] = useState('')
 
   useEffect(() => { void dbLocal.funcionarios.toArray().then((l) => setLista(l.filter((f) => f.ativo).sort((a, b) => a.nome.localeCompare(b.nome)))) }, [])
 
-  const criando = sel && !sel.pin_hash
-
-  async function digito(d: string) {
+  function digito(d: string) {
     setErro('')
     const novo = (pin + d).slice(0, 4)
     setPin(novo)
     if (novo.length < 4 || !sel) return
-    if (!criando) {
-      if ((await sha256(novo)) === sel.pin_hash) onEntrou(sel)
-      else { setErro('PIN incorreto'); setPin('') }
-      return
-    }
-    if (!primeiro) { setPrimeiro(novo); setPin(''); return }
-    if (primeiro !== novo) { setErro('Os PINs não conferem. Comece de novo.'); setPrimeiro(''); setPin(''); return }
-    const hash = await sha256(novo)
-    const { error } = await supabase.from('funcionarios').update({ pin_hash: hash }).eq('id', sel.id)
-    if (error) { setErro('Para criar o PIN é preciso internet. ' + error.message); setPrimeiro(''); setPin(''); return }
-    await dbLocal.funcionarios.update(sel.id, { pin_hash: hash })
-    onEntrou({ ...sel, pin_hash: hash })
+    if (novo === PIN_LOJA) onEntrou(sel)
+    else { setErro('PIN incorreto'); setPin('') }
   }
 
   if (!sel) return (
     <main className="entrada">
       <h1>Quem está vendendo?</h1>
       <div className="grade-botoes">
-        {lista.map((f) => <button key={f.id} className="botao secundario" onClick={() => { setSel(f); setPin(''); setPrimeiro('') }}>{f.nome}</button>)}
+        {lista.map((f) => <button key={f.id} className="botao secundario" onClick={() => { setSel(f); setPin('') }}>{f.nome}</button>)}
       </div>
       {!lista.length && <p className="erro">Nenhum funcionário cadastrado ainda.</p>}
     </main>
@@ -97,7 +86,7 @@ export function EscolherFuncionario({ onEntrou }: { onEntrou: (f: Funcionario) =
   return (
     <main className="entrada">
       <h1>{sel.nome}</h1>
-      <p className="suave">{criando ? (primeiro ? 'Repita o novo PIN' : 'Crie um PIN de 4 números') : 'Digite seu PIN'}</p>
+      <p className="suave">Digite o PIN da loja</p>
       <div className="pin">{[0, 1, 2, 3].map((i) => <span key={i} className={i < pin.length ? 'cheio' : ''} />)}</div>
       {erro && <p className="erro">{erro}</p>}
       <div className="teclado">

@@ -16,7 +16,8 @@ import './pdv.css'
 
 type Tela = 'vendas' | 'recibos' | 'fiados' | 'impressoras'
 const CHAVE_FUNC = 'funcionario'
-const lerFunc = (): Funcionario | null => { try { return JSON.parse(sessionStorage.getItem(CHAVE_FUNC) || 'null') } catch { return null } }
+// Fica logado neste celular até alguém tocar em Trocar funcionário ou Sair
+const lerFunc = (): Funcionario | null => { try { return JSON.parse(localStorage.getItem(CHAVE_FUNC) || 'null') } catch { return null } }
 
 export function Pdv() {
   const [fase, setFase] = useState<'carregando' | 'login' | 'catalogo' | 'dispositivo' | 'pronto'>('carregando')
@@ -68,12 +69,12 @@ export function Pdv() {
   useEffect(() => { if (menu) void dbLocal.vendas.where('sincronizada').equals(0).count().then(setPendentes) }, [menu])
 
   function entrouFuncionario(f: Funcionario) {
-    try { sessionStorage.setItem(CHAVE_FUNC, JSON.stringify(f)) } catch { /* sem armazenamento */ }
+    try { localStorage.setItem(CHAVE_FUNC, JSON.stringify(f)) } catch { /* sem armazenamento */ }
     setFuncionario(f)
   }
 
   function trocarFuncionario() {
-    try { sessionStorage.removeItem(CHAVE_FUNC) } catch { /* sem armazenamento */ }
+    try { localStorage.removeItem(CHAVE_FUNC) } catch { /* sem armazenamento */ }
     setFuncionario(null); setMenu(false); setTela('vendas')
   }
 

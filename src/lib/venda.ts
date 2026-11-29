@@ -9,7 +9,7 @@ export async function finalizarVenda(args: {
   itens: ItemCarrinho[]
   cliente: Cliente | null
   funcionario: Funcionario
-  pagamento: Pagamento
+  pagamentos: Pagamento[]
 }): Promise<VendaLocal> {
   const dispositivo_id = (await lerParametro<number>('dispositivo_id'))!
   const numero_local = await proximoNumeroLocal()
@@ -29,7 +29,7 @@ export async function finalizarVenda(args: {
     observacao: null,
     criada_em: new Date().toISOString(),
     itens: args.itens.map(({ produto_id: _p, ...it }, i) => ({ ...it, linha: i + 1 })),
-    pagamentos: [args.pagamento],
+    pagamentos: args.pagamentos,
     sincronizada: 0,
     busca: semAcento(args.cliente?.nome ?? ''),
   }

@@ -61,3 +61,20 @@ export function sincronizarTickets() {
   })()
   return rodando
 }
+
+const renumerar = (itens: TicketAberto['itens']) => itens.map((i, k) => ({ ...i, linha: k + 1 }))
+const somar = (itens: TicketAberto['itens']) => Math.round(itens.reduce((s, i) => s + i.total, 0) * 100) / 100
+
+/** Junta vários tickets no primeiro da lista (os outros são apagados) */
+export async function juntarTickets(alvo: TicketAberto, outros: TicketAberto[]) {
+  const itens = renumerar([...alvo.itens, ...outros.flatMap((t) => t.itens)])
+  const cliente = alvo.cliente ?? outros.find((t) => t.cliente)?.cliente ?? null
+  await salvarTicket({ id: alvo.id, nome: alvo.nome, cliente, itens, total: somar(itens), funcionario_nome: alvo.funcionario_nome })
+  for (const t of outros) await apagarTicket(t.id)
+}
+
+/** Acrescenta itens num ticket em aberto que já existe */
+export async function acrescentarItens(destino: TicketAberto, itens: TicketAberto['itens']) {
+  const todos = renumerar([...destino.itens, ...itens])
+  await salvarTicket({ id: destino.id, nome: destino.nome, cliente: destino.cliente, itens: todos, total: somar(todos), funcionario_nome: destino.funcionario_nome })
+}

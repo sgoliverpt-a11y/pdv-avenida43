@@ -117,3 +117,7 @@ input:focus, select:focus { outline: 2px solid var(--verde); border-color: trans
 .centro { text-align: center; }
 .erro { color: #b3261e; margin: 0; }
 .aviso { color: #8a5300; margin: 0; }
+.parte { display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 4px 14px; }
+.botao.perigo { background: #fff; color: #b3261e; border: 2px solid #b3261e; }
+.marca { width: 22px; height: 22px; margin: 0 0 0 16px; flex: none; accent-color: var(--verde); }
+.dica { padding: 8px 16px 0; margin: 0; font-size: .9rem; }

@@ -9,7 +9,7 @@ import { Carrinho } from './Carrinho'
 import { ClienteModal } from './ClienteModal'
 import { Cobrar } from './Cobrar'
 import { SalvarTicket, TicketsAbertos } from './TicketsAbertos'
-import { apagarTicket, listarTickets, salvarTicket, sincronizarTickets } from '../lib/tickets'
+import { acrescentarItens, apagarTicket, listarTickets, salvarTicket, sincronizarTickets } from '../lib/tickets'
 
 interface Estado { itens: ItemCarrinho[]; cliente: Cliente | null; ticket?: { id: string; nome: string } }
 const CHAVE = 'carrinho'
@@ -25,7 +25,8 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
   const [estado, setEstado] = useState<Estado>(lerCarrinho)
   const [produtoAberto, setProdutoAberto] = useState<Produto | null>(null)
   const [editando, setEditando] = useState<ItemCarrinho | null>(null)
-  const [tela, setTela] = useState<'grade' | 'carrinho' | 'cliente' | 'cobrar' | 'tickets' | 'salvar'>('grade')
+  const [tela, setTela] = useState<'grade' | 'carrinho' | 'cliente' | 'cobrar' | 'tickets' | 'salvar' | 'mover' | 'mover-novo'>('grade')
+  const [movendo, setMovendo] = useState<number[]>([])
   const [abertos, setAbertos] = useState(0)
 
   useEffect(() => {
@@ -76,6 +77,25 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
     limpar()
   }
 
+  /** Tira os itens marcados deste ticket e manda para outro (ou um novo) */
+  async function moverPara(destino: TicketAberto | string) {
+    const indo = estado.itens.filter((i) => movendo.includes(i.linha))
+    const ficam = estado.itens.filter((i) => !movendo.includes(i.linha)).map((i, k) => ({ ...i, linha: k + 1 }))
+    if (typeof destino === 'string') {
+      await salvarTicket({ id: novoId(), nome: destino, cliente: null, itens: indo.map((i, k) => ({ ...i, linha: k + 1 })),
+        total: arred2(indo.reduce((s, i) => s + i.total, 0)), funcionario_nome: funcionario.nome })
+    } else {
+      await acrescentarItens(destino, indo)
+    }
+    if (estado.ticket) {
+      if (ficam.length) await salvarTicket({ id: estado.ticket.id, nome: estado.ticket.nome, cliente: estado.cliente, itens: ficam,
+        total: arred2(ficam.reduce((s, i) => s + i.total, 0)), funcionario_nome: funcionario.nome })
+      else await apagarTicket(estado.ticket.id)
+    }
+    setMovendo([])
+    if (ficam.length) { setEstado((e) => ({ ...e, itens: ficam })); setTela('carrinho') } else limpar()
+  }
+
   function abrirTicket(t: TicketAberto) {
     setEstado({ itens: t.itens, cliente: t.cliente, ticket: { id: t.id, nome: t.nome } })
     setTela('grade')
@@ -99,7 +119,7 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
       {estado.cliente && <div className="faixa-cliente" onClick={() => setTela('cliente')}>Cliente: <b>{estado.cliente.nome}</b></div>}
       <div className="acoes">
         {estado.itens.length
-          ? <button onClick={() => setTela('salvar')}>SALVAR<small>{estado.itens.length} {estado.itens.length === 1 ? 'item' : 'itens'}</small></button>
+          ? <button onClick={() => (estado.ticket ? void guardar(estado.ticket.nome) : setTela('salvar'))}>SALVAR<small>{estado.itens.length} {estado.itens.length === 1 ? 'item' : 'itens'}</small></button>
           : <button onClick={() => setTela('tickets')}>TICKETS ABERTOS<small>{abertos}</small></button>}
         <button className="cobrar" disabled={!estado.itens.length} onClick={() => setTela('cobrar')}>COBRAR<small>{brl(total)}</small></button>
       </div>
@@ -133,7 +153,8 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
           onFechar={() => { setProdutoAberto(null); setEditando(null) }} />
       )}
       {tela === 'carrinho' && (
-        <Carrinho itens={estado.itens} cliente={estado.cliente}
+        <Carrinho nome={estado.ticket?.nome ?? null} salvo={!!estado.ticket} itens={estado.itens} cliente={estado.cliente}
+          onMover={(linhas) => { setMovendo(linhas); setTela('mover') }}
           onFechar={() => setTela('grade')}
           onEditar={(i) => setEditando(i)}
           onRemover={(linha) => setEstado((e) => ({ ...e, itens: e.itens.filter((i) => i.linha !== linha) }))}
@@ -142,6 +163,14 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
           onCobrar={() => setTela('cobrar')} />
       )}
       {tela === 'tickets' && <TicketsAbertos onAbrir={abrirTicket} onFechar={() => setTela('grade')} />}
+      {tela === 'mover' && (
+        <TicketsAbertos titulo={`Mover ${movendo.length} ${movendo.length === 1 ? 'item' : 'itens'} para`} escolher ignorar={estado.ticket?.id}
+          onAbrir={(t) => void moverPara(t)} onNovo={() => setTela('mover-novo')} onFechar={() => setTela('carrinho')} />
+      )}
+      {tela === 'mover-novo' && (
+        <SalvarTicket titulo="Novo ticket" sugestao={'Ticket ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+          onSalvar={(n) => void moverPara(n)} onFechar={() => setTela('carrinho')} />
+      )}
       {tela === 'salvar' && (
         <SalvarTicket sugestao={estado.ticket?.nome ?? estado.cliente?.nome ?? 'Ticket ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
           onSalvar={guardar} onFechar={() => setTela('grade')} />

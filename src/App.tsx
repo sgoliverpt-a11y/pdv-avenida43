@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { supabaseConfigurado } from './lib/supabase'
+import { Pdv } from './pdv/Pdv'
 
 function Inicio() {
   return (
@@ -30,7 +31,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Inicio />} />
-      <Route path="/pdv/*" element={<EmBreve titulo="PDV" />} />
+      <Route path="/pdv/*" element={<Pdv />} />
       <Route path="/admin/*" element={<EmBreve titulo="Back office" />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

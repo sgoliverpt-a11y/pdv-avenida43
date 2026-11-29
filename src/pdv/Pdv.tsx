@@ -7,6 +7,7 @@ import { iniciarFilaAutomatica } from '../lib/fila'
 import { baixarCatalogo, enviarPendentes } from '../lib/sincronizar'
 import type { Dispositivo, Funcionario } from '../lib/tipos'
 import { dataHora } from '../lib/util'
+import { aoMudarInstalar, ehIphone, instalar, jaInstalado, podeInstalar } from '../lib/instalar'
 import { EscolherDispositivo, EscolherFuncionario, LoginLoja } from './Entrada'
 import { Vendas } from './Vendas'
 import { Recibos } from './Recibos'
@@ -29,6 +30,14 @@ export function Pdv() {
   const [pendentes, setPendentes] = useState(0)
   const [catalogoEm, setCatalogoEm] = useState<string | null>(null)
   const [online, setOnline] = useState(navigator.onLine)
+  const [, setInstalavel] = useState(podeInstalar()) // só para redesenhar quando o Chrome avisar
+  const [ajudaInstalar, setAjudaInstalar] = useState(false)
+  useEffect(() => aoMudarInstalar(() => setInstalavel(podeInstalar())), [])
+
+  async function instalarApp() {
+    setMenu(false)
+    if (!(await instalar())) setAjudaInstalar(true)
+  }
 
   const iniciar = useCallback(async () => {
     setErro('')
@@ -111,6 +120,32 @@ export function Pdv() {
       {tela === 'recibos' && <Recibos onVoltar={() => setTela('vendas')} />}
       {tela === 'fiados' && <Fiados funcionario={funcionario} onVoltar={() => setTela('vendas')} />}
       {tela === 'impressoras' && <Impressoras onVoltar={() => setTela('vendas')} />}
+      {ajudaInstalar && (
+        <div className="modal" onClick={() => setAjudaInstalar(false)}>
+          <div className="folha" onClick={(e) => e.stopPropagation()}>
+            <div className="folha-topo">
+              <button className="icone escuro" onClick={() => setAjudaInstalar(false)} aria-label="Fechar">✕</button>
+              <h2>Instalar o app</h2><span />
+            </div>
+            <div className="form">
+              {ehIphone() ? (
+                <ol className="passos">
+                  <li>Abra este link no <b>Safari</b>.</li>
+                  <li>Toque no botão <b>Compartilhar</b> (quadrado com seta para cima).</li>
+                  <li>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</li>
+                </ol>
+              ) : (
+                <ol className="passos">
+                  <li>Abra este link no <b>Chrome</b>.</li>
+                  <li>Toque nos <b>três pontinhos ⋮</b> no canto de cima.</li>
+                  <li>Escolha <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>) e confirme.</li>
+                </ol>
+              )}
+              <p className="suave">O ícone do PDV 43 aparece junto dos outros apps e abre em tela cheia.</p>
+            </div>
+          </div>
+        </div>
+      )}
       {menu && (
         <div className="modal lateral" onClick={() => setMenu(false)}>
           <nav className="menu" onClick={(e) => e.stopPropagation()}>
@@ -122,6 +157,7 @@ export function Pdv() {
             <button onClick={() => ir('recibos')}>🧾 Recibos</button>
             <button onClick={() => ir('fiados')}>📒 Fiados</button>
             <button onClick={() => ir('impressoras')}>🖨 Impressoras</button>
+            {!jaInstalado() && <button onClick={instalarApp}>📲 Instalar app no celular</button>}
             <button onClick={atualizarCatalogo}>⟳ Atualizar produtos</button>
             <button onClick={trocarFuncionario}>👤 Trocar funcionário</button>
             <button onClick={sair}>⎋ Sair da conta da loja</button>

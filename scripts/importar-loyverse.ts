@@ -3,7 +3,7 @@
 //   --com-estoque        grava o saldo "In stock" do Loyverse como contagem inicial
 //   --controlar-estoque  liga o controle de estoque em todas as variantes (no Loyverse da loja está desligado)
 // Pode rodar de novo: atualiza pelo Handle (produto) e pelo SKU (variante).
-// O SQL leva os dados como um único JSON, para caber numa chamada só.
+// O SQL leva os dados como JSON, sem tabela temporária (o SQL Editor do Supabase não a mantém).
 
 import { readFileSync } from 'node:fs'
 import { lerItensLoyverse } from '../src/lib/loyverse.ts'
@@ -43,18 +43,19 @@ const dados = produtos.map((p) => ({
 // Campos vazios ficam de fora para o SQL ficar menor (->> devolve null para chave ausente)
 const json = JSON.stringify(dados, (_k, v) => (v === null || v === false || (Array.isArray(v) && v.length === 0) ? undefined : v)).replace(/'/g, "''")
 
+// O JSON vai repetido em cada comando: o SQL Editor do Supabase não mantém tabela temporária entre comandos
+const dados_sql = `'${json}'::jsonb`
+
 console.log(`-- Importação do Loyverse: ${produtos.length} produtos
-drop table if exists _lv;
-create temp table _lv as select '${json}'::jsonb as d;
 
 insert into public.categorias (nome)
-select distinct p->>'cat' from _lv, jsonb_array_elements(d) p where p->>'cat' is not null
+select distinct p->>'cat' from jsonb_array_elements(${dados_sql}) p where p->>'cat' is not null
 on conflict (nome) do nothing;
 
 insert into public.produtos (nome, categoria_id, descricao, vendido_por, opcao1_nome, opcao2_nome, opcao3_nome, composto, loyverse_handle)
 select p->>'nome', (select id from public.categorias c where c.nome = p->>'cat'), p->>'desc', p->>'vp',
        p->>'o1', p->>'o2', p->>'o3', p ? 'comp', p->>'h'
-  from _lv, jsonb_array_elements(d) p
+  from jsonb_array_elements(${dados_sql}) p
 on conflict (loyverse_handle) do update set nome = excluded.nome, categoria_id = excluded.categoria_id, descricao = excluded.descricao,
   vendido_por = excluded.vendido_por, opcao1_nome = excluded.opcao1_nome, opcao2_nome = excluded.opcao2_nome,
   opcao3_nome = excluded.opcao3_nome, composto = excluded.composto;
@@ -62,7 +63,7 @@ on conflict (loyverse_handle) do update set nome = excluded.nome, categoria_id =
 insert into public.variantes (produto_id, vendido_por, opcao1_valor, opcao2_valor, opcao3_valor, sku, codigo_barras, preco, custo, controla_estoque, estoque_minimo, ordem)
 select pr.id, v->>'vp', v->>'v1', v->>'v2', v->>'v3', v->>'sku', v->>'cb', (v->>'preco')::numeric, (v->>'custo')::numeric,
        coalesce((v->>'ctrl')::boolean, false), (v->>'min')::numeric, coalesce((v->>'ordem')::smallint, 0)
-  from _lv, jsonb_array_elements(d) p
+  from jsonb_array_elements(${dados_sql}) p
   join public.produtos pr on pr.loyverse_handle = p->>'h'
   cross join jsonb_array_elements(p->'var') v
 on conflict (sku) do update set produto_id = excluded.produto_id, vendido_por = excluded.vendido_por,
@@ -71,23 +72,21 @@ on conflict (sku) do update set produto_id = excluded.produto_id, vendido_por = 
   controla_estoque = excluded.controla_estoque, estoque_minimo = excluded.estoque_minimo, ordem = excluded.ordem;
 
 select public.registrar_contagem(va.id, (v->>'est')::numeric, null, 'Importado do Loyverse')
-  from _lv, jsonb_array_elements(d) p
+  from jsonb_array_elements(${dados_sql}) p
   cross join jsonb_array_elements(p->'var') v
   join public.variantes va on va.sku = v->>'sku'
  where v->>'est' is not null and va.controla_estoque;
 
-delete from public.composicao c using _lv, jsonb_array_elements(d) p, public.variantes va, public.produtos pr
+delete from public.composicao c using jsonb_array_elements(${dados_sql}) p, public.variantes va, public.produtos pr
  where p ? 'comp' and pr.loyverse_handle = p->>'h' and va.produto_id = pr.id and c.variante_id = va.id;
 
 insert into public.composicao (variante_id, componente_id, quantidade)
 select va.id, comp.id, (c->>'quantidade')::numeric
-  from _lv, jsonb_array_elements(d) p
+  from jsonb_array_elements(${dados_sql}) p
   join public.produtos pr on pr.loyverse_handle = p->>'h'
   join public.variantes va on va.produto_id = pr.id
   cross join jsonb_array_elements(coalesce(p->'comp', '[]')) c
-  join public.variantes comp on comp.sku = c->>'sku';
-
-drop table _lv;`)
+  join public.variantes comp on comp.sku = c->>'sku';`)
 
 const nVar = produtos.reduce((s, p) => s + p.variantes.length, 0)
 const nComp = produtos.filter((p) => p.componentes.length).length

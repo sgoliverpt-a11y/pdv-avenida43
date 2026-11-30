@@ -1,17 +1,20 @@
 // Back office no PC: entra com a mesma conta da loja usada nos celulares.
 import { useCallback, useEffect, useState } from 'react'
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigurado } from '../lib/supabase'
 import { Produtos } from './Produtos'
 import { Estoque } from './Estoque'
+import { Recibos } from './Recibos'
+import { Clientes } from './Clientes'
+import { Falha } from './Falha'
 import './admin.css'
 
 const MENU: { rota: string; nome: string; pronto?: boolean }[] = [
   { rota: 'produtos', nome: 'Produtos e fotos', pronto: true },
   { rota: 'estoque', nome: 'Estoque', pronto: true },
-  { rota: 'clientes', nome: 'Clientes' },
-  { rota: 'recibos', nome: 'Recibos' },
+  { rota: 'clientes', nome: 'Clientes', pronto: true },
+  { rota: 'recibos', nome: 'Recibos', pronto: true },
   { rota: 'fiados', nome: 'Fiados' },
   { rota: 'relatorios', nome: 'Relatórios' },
   { rota: 'funcionarios', nome: 'Funcionários' },
@@ -20,11 +23,18 @@ const MENU: { rota: string; nome: string; pronto?: boolean }[] = [
 
 export function Admin() {
   const [sessao, setSessao] = useState<Session | null | undefined>(undefined)
+  const navegar = useNavigate()
+  const [travou, setTravou] = useState(false)
 
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => setSessao(data.session))
+    // Se a sessão não responder (sem internet, ou outra aba presa), não fica em "Carregando…" para sempre
+    const espera = window.setTimeout(() => setTravou(true), 10000)
+    void supabase.auth.getSession()
+      .then(({ data }) => setSessao(data.session))
+      .catch(() => setTravou(true))
+      .finally(() => window.clearTimeout(espera))
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSessao(s))
-    return () => data.subscription.unsubscribe()
+    return () => { window.clearTimeout(espera); data.subscription.unsubscribe() }
   }, [])
 
   // Alerta de estoque baixo no menu (view estoque_baixo: saldo <= mínimo)
@@ -35,7 +45,20 @@ export function Admin() {
   }, [])
   useEffect(() => { if (sessao) void contarBaixo() }, [sessao, contarBaixo])
 
-  if (sessao === undefined) return <div className="adm-centro">Carregando…</div>
+  if (sessao === undefined) return (
+    <div className="adm-centro">
+      {travou ? (
+        <div className="adm-cartao adm-falha">
+          <h2>O back office não conseguiu abrir</h2>
+          <p className="suave">Confira a internet. Se o PDV estiver aberto em outra aba deste navegador, feche aquela aba e tente de novo.</p>
+          <div className="linha-botoes">
+            <button className="adm-botao" onClick={() => location.reload()}>Tentar de novo</button>
+            <button className="adm-botao secundario" onClick={() => { void supabase.auth.signOut({ scope: 'local' }).finally(() => location.reload()) }}>Entrar de novo</button>
+          </div>
+        </div>
+      ) : 'Carregando…'}
+    </div>
+  )
   if (!sessao) return <Login />
 
   return (
@@ -47,7 +70,7 @@ export function Admin() {
         </Link>
         <nav>
           {MENU.map((m) => m.pronto
-            ? <NavLink key={m.rota} to={m.rota}>{m.nome}{m.rota === 'estoque' && nBaixo > 0 && <span className="selo-alerta" title="Itens com estoque baixo">{nBaixo}</span>}</NavLink>
+            ? <NavLink key={m.rota} to={`/admin/${m.rota}`}>{m.nome}{m.rota === 'estoque' && nBaixo > 0 && <span className="selo-alerta" title="Itens com estoque baixo">{nBaixo}</span>}</NavLink>
             : <span key={m.rota} className="em-breve" title="Próxima etapa">{m.nome}<small>em breve</small></span>)}
         </nav>
         <div className="adm-conta">
@@ -56,12 +79,16 @@ export function Admin() {
         </div>
       </aside>
       <main className="adm-conteudo">
+        <Falha>
         <Routes>
-          <Route index element={<Navigate to="produtos" replace />} />
+          <Route index element={<Navigate to="/admin/produtos" replace />} />
           <Route path="produtos" element={<Produtos />} />
+          <Route path="recibos" element={<Recibos onAbrirCliente={(id) => navegar(`/admin/clientes?abrir=${id}`)} />} />
+          <Route path="clientes" element={<Clientes />} />
           <Route path="estoque" element={<Estoque onMudou={() => void contarBaixo()} />} />
-          <Route path="*" element={<Navigate to="produtos" replace />} />
+          <Route path="*" element={<Navigate to="/admin/produtos" replace />} />
         </Routes>
+        </Falha>
       </main>
     </div>
   )

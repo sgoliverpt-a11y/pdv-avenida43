@@ -33,30 +33,66 @@ export async function escolherImpressora(f: Funcao) {
   aparelhos.set(f, d)
   canais.delete(f)
   try { localStorage.setItem(chaveId(f), JSON.stringify({ id: d.id, nome: d.name || 'Impressora' })) } catch { /* sem armazenamento */ }
+  avisarConexao()
   await conectar(f)
   return d.name || 'Impressora'
 }
 
-/** Recupera a impressora já autorizada sem abrir a lista (Chrome com getDevices) */
+/** Recupera a impressora já autorizada sem abrir a lista (Chrome com getDevices).
+ *  No Android o Chrome costuma esquecer a autorização quando o app é fechado: aí precisa de reconectar(). */
 async function recuperar(f: Funcao): Promise<BluetoothDevice | null> {
   const atual = aparelhos.get(f)
   if (atual) return atual
   const salva = impressoraSalva(f)
   if (!salva || !navigator.bluetooth?.getDevices) return null
-  const lista = await navigator.bluetooth.getDevices()
-  const d = lista.find((x) => x.id === salva.id) ?? null
+  let lista: BluetoothDevice[] = []
+  try { lista = await navigator.bluetooth.getDevices() } catch { return null }
+  const d = lista.find((x) => x.id === salva.id) ?? lista.find((x) => !!x.name && x.name === salva.nome) ?? null
   if (d) aparelhos.set(f, d)
   return d
 }
 
+const ouvintes = new Set<() => void>()
+export const aoMudarConexao = (fn: () => void) => { ouvintes.add(fn); return () => { ouvintes.delete(fn) } }
+const avisarConexao = () => ouvintes.forEach((fn) => fn())
+
+/** Impressoras escolhidas neste celular que o Chrome esqueceu desde que o app abriu */
+export async function impressorasParaReconectar(): Promise<Funcao[]> {
+  if (!bluetoothDisponivel()) return []
+  const faltam: Funcao[] = []
+  for (const f of ['recibo', 'separacao'] as Funcao[]) if (impressoraSalva(f) && !(await recuperar(f))) faltam.push(f)
+  return faltam
+}
+
+/** Abre a lista do Bluetooth só com a impressora já escolhida (um toque para confirmar). Precisa de um toque do usuário. */
+export async function reconectar(f: Funcao) {
+  const salva = impressoraSalva(f)
+  if (!salva) throw new Error('Impressora de ' + f + ' não configurada neste celular')
+  const d = await navigator.bluetooth.requestDevice({ filters: [{ name: salva.nome }], optionalServices: [SERVICO] })
+  aparelhos.set(f, d)
+  canais.delete(f)
+  try { localStorage.setItem(chaveId(f), JSON.stringify({ id: d.id, nome: d.name || salva.nome })) } catch { /* sem armazenamento */ }
+  avisarConexao()
+  return d
+}
+
+/** Impressora pronta para uso sem toque (a fila só imprime nestas) */
 export async function temImpressora(f: Funcao) {
-  return bluetoothDisponivel() && !!(await recuperar(f))
+  if (!bluetoothDisponivel() || !impressoraSalva(f)) return false
+  if (await recuperar(f)) return true
+  avisarConexao() // escolhida mas esquecida pelo Chrome: mostra o aviso no topo do PDV
+  return false
 }
 
 async function conectar(f: Funcao): Promise<BluetoothRemoteGATTCharacteristic> {
   const c = canais.get(f)
   if (c && c.service.device.gatt?.connected) return c
-  const d = await recuperar(f)
+  let d = await recuperar(f)
+  if (!d && impressoraSalva(f)) {
+    // dentro de um toque dá para pedir de novo na hora; fora dele, o aviso no topo do PDV pede
+    if (navigator.userActivation?.isActive) d = await reconectar(f)
+    else { avisarConexao(); throw new Error('Toque em "Conectar impressora" no topo do PDV') }
+  }
   if (!d?.gatt) throw new Error('Impressora de ' + f + ' não configurada neste celular')
   const servidor = await d.gatt.connect()
   const servico = await servidor.getPrimaryService(SERVICO)
@@ -65,6 +101,9 @@ async function conectar(f: Funcao): Promise<BluetoothRemoteGATTCharacteristic> {
   d.addEventListener('gattserverdisconnected', () => canais.delete(f), { once: true })
   return car
 }
+
+/** Conecta já (chamar logo no toque, antes de outras esperas) */
+export async function prepararImpressora(f: Funcao) { await conectar(f) }
 
 /** Desconecta para liberar a impressora para os outros celulares */
 export function desconectar(f: Funcao) {

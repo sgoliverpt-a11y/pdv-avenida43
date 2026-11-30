@@ -13,6 +13,8 @@ import { Vendas } from './Vendas'
 import { Recibos } from './Recibos'
 import { Fiados } from './Fiados'
 import { Impressoras } from './Impressoras'
+import { aoMudarConexao, impressorasParaReconectar, reconectar, type Funcao } from '../lib/impressora'
+import { processarFila } from '../lib/fila'
 import './pdv.css'
 
 // Tema escolhido neste celular (claro é o padrão, como o Loyverse)
@@ -44,6 +46,28 @@ export function Pdv() {
   }, [tema])
   const [, setInstalavel] = useState(podeInstalar()) // só para redesenhar quando o Chrome avisar
   const [ajudaInstalar, setAjudaInstalar] = useState(false)
+  // Impressoras que o Chrome esqueceu ao fechar o app: um toque reconecta
+  const [semImpressora, setSemImpressora] = useState<Funcao[]>([])
+  const [erroImp, setErroImp] = useState('')
+  useEffect(() => {
+    const ver = () => { void impressorasParaReconectar().then(setSemImpressora) }
+    ver()
+    return aoMudarConexao(ver)
+  }, [])
+  async function conectarImpressora() {
+    const f = semImpressora[0]
+    if (!f) return
+    setErroImp('')
+    try {
+      await reconectar(f)
+      const faltam = await impressorasParaReconectar()
+      setSemImpressora(faltam)
+      if (!faltam.length) void processarFila()
+    } catch (e) {
+      if ((e as Error).name !== 'NotFoundError') setErroImp((e as Error).message)
+      else setErroImp('Impressora não encontrada. Ela está ligada?')
+    }
+  }
   useEffect(() => aoMudarInstalar(() => setInstalavel(podeInstalar())), [])
 
   async function instalarApp() {
@@ -134,6 +158,14 @@ export function Pdv() {
       {tela === 'recibos' && <Recibos onVoltar={() => setTela('vendas')} />}
       {tela === 'fiados' && <Fiados funcionario={funcionario} onVoltar={() => setTela('vendas')} />}
       {tela === 'impressoras' && <Impressoras onVoltar={() => setTela('vendas')} />}
+      {semImpressora.length > 0 && (
+        <div className="aviso-impressora">
+          <button className="botao" onClick={conectarImpressora}>
+            🖨 Conectar impressora de {semImpressora[0] === 'recibo' ? 'Recibo' : 'Separação'}
+          </button>
+          {erroImp && <small>{erroImp}</small>}
+        </div>
+      )}
       {ajudaInstalar && (
         <div className="modal" onClick={() => setAjudaInstalar(false)}>
           <div className="folha" onClick={(e) => e.stopPropagation()}>

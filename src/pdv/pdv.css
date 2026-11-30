@@ -153,3 +153,9 @@ input:focus, select:focus { outline: 2px solid var(--verde); border-color: trans
 .numpad .apagar { color: var(--suave); font-size: 1.4rem; }
 :root[data-tema='escuro'] .aviso { color: var(--alerta) !important; }
 .riscado { text-decoration: line-through; color: var(--suave); }
+
+/* Aviso para reconectar a impressora depois que o app foi fechado */
+.aviso-impressora { position: fixed; left: 12px; right: 12px; top: 68px; z-index: 40; display: flex; flex-direction: column; gap: 4px;
+  background: var(--sup); border-radius: 12px; padding: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.aviso-impressora .botao { width: 100%; }
+.aviso-impressora small { color: var(--alerta); text-align: center; }

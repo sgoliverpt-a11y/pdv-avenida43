@@ -5,7 +5,7 @@ import { Esc } from '../lib/escpos'
 import { lerParametro } from '../lib/db-local'
 import { logo } from '../lib/recibo'
 import type { Config } from '../lib/tipos'
-import { bluetoothDisponivel, definirModoSeguro, desconectar, enviar, escolherImpressora, impressoraSalva, modoSeguro, type Funcao } from '../lib/impressora'
+import { bluetoothDisponivel, definirModoSeguro, prepararImpressora, desconectar, enviar, escolherImpressora, impressoraSalva, modoSeguro, type Funcao } from '../lib/impressora'
 
 const NOMES: Record<Funcao, string> = { recibo: 'Recibo', separacao: 'Separação' }
 
@@ -34,6 +34,7 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
   async function testar(f: Funcao) {
     setMsg('')
     try {
+      await prepararImpressora(f) // primeiro, enquanto o toque ainda vale
       const e = new Esc().centro()
       const l = f === 'recibo' ? await logo(await lerParametro<Config>('config')) : null
       if (l) e.imagem(l.bits, l.larguraBytes, l.altura).ln()
@@ -75,9 +76,9 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
         </section>
         <section className="cartao">
           <h3>Velocidade</h3>
-          <label className="linha-check">
-            <input type="checkbox" checked={seguro} onChange={(e) => { definirModoSeguro(e.target.checked); setSeguro(e.target.checked) }} />
-            {' '}Impressão segura (mais lenta)
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <input type="checkbox" style={{ width: 22, height: 22, margin: 0 }} checked={seguro} onChange={(e) => { definirModoSeguro(e.target.checked); setSeguro(e.target.checked) }} />
+            Impressão segura (mais lenta)
           </label>
           <p className="suave">Ligue só se o recibo sair cortado ou com riscos. Vale só para este celular.</p>
         </section>

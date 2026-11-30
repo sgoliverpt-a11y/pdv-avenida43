@@ -49,5 +49,5 @@ export async function imprimirVenda(v: VendaLocal, o: { recibo?: boolean; separa
   const recibo = o.recibo ?? true
   const separacao = o.separacao ?? cfg.recibo.imprimir_separacao
   if (recibo) await enfileirar(v.id, 'recibo', await bytesRecibo(corpo, cfg, pdv, { segundaVia: o.segundaVia }), v.sincronizada === 1)
-  if (separacao) await enfileirar(v.id, 'separacao', bytesSeparacao(corpo, pdv, cfg), v.sincronizada === 1)
+  if (separacao) await enfileirar(v.id, 'separacao', await bytesSeparacao(corpo, pdv, cfg), v.sincronizada === 1)
 }

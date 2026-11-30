@@ -1,11 +1,12 @@
 // Monta os bytes do RECIBO do cliente e da SEPARAÇÃO (comanda), no layout do Loyverse que a loja usa.
-import { Esc, imagemParaBits } from './escpos'
+import { imagemParaBits } from './escpos'
+import { Papel } from './termica'
 import type { Config, Venda } from './tipos'
 import { numeroVenda } from './util'
 
 export const reais = (v: number) => 'R$' + v.toFixed(2).replace('.', ',')
 const quant = (v: number, peso: boolean) => (peso ? v.toFixed(3) : String(+v.toFixed(3))).replace('.', ',')
-export const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })
+export const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 export const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
 // Logo do topo do recibo: o enviado no back office (Configurações) ou o padrão da loja
@@ -23,56 +24,62 @@ export async function logo(cfg?: Config | null) {
 }
 
 export async function bytesRecibo(v: Venda, cfg: Config, nomePdv: string, opts: { segundaVia?: boolean } = {}) {
-  const e = new Esc()
-  const num = numeroVenda(v.dispositivo_id, v.numero_local)
-  const nomePedido = v.cliente_nome || 'Balcao'
-  e.centro()
-  const l = await logo(cfg)
-  if (l) e.imagem(l.bits, l.larguraBytes, l.altura).ln()
-  e.negrito(true).ln(cfg.loja.nome).negrito(false)
-  if (cfg.loja.subtitulo) e.quebra(cfg.loja.subtitulo)
-  if (opts.segundaVia) e.ln().negrito(true).ln('*** 2a VIA ***').negrito(false)
-  if (v.tipo === 'reembolso') e.ln().negrito(true).ln('*** DEVOLUCAO ***').negrito(false)
-  e.ln().esq()
-    .ln(`Pedido: ${nomePedido} - ${data(v.criada_em)}`)
-    .ln(`Cliente: ${v.cliente_nome || '-'}`)
-    .ln(`Funcionario: ${v.funcionario_nome || '-'}`)
-    .ln(`PDV: ${nomePdv}`)
-    .linha().ln(cfg.loja.retirada || 'Retirar na Loja').linha()
-  for (const it of v.itens) {
-    const peso = it.vendido_por === 'peso'
-    e.par(it.descricao, reais(it.total))
-    e.ln(`  ${quant(it.quantidade, peso)}${peso ? ' kg' : ''} x ${reais(it.preco_unitario)}`)
-  }
-  e.linha()
-  if (v.desconto > 0) e.par('Subtotal', reais(v.subtotal)).par('Desconto', '-' + reais(v.desconto))
-  e.negrito(true).tam(1, 2).par('Total', reais(v.total)).tam(1, 1).negrito(false)
-  for (const p of v.pagamentos) {
-    e.par(p.forma_nome, reais(p.valor))
-    if (p.troco > 0) e.par('Troco', reais(p.troco))
-  }
-  e.linha().centro()
-  if (cfg.recibo.rodape) e.quebra(cfg.recibo.rodape)
-  e.ln('Voce sabia que pode fazer seu').ln('pedido com antecedencia pelo')
-    .ln(`nosso WhatsApp? ${cfg.loja.whatsapp}`).ln().esq()
-    .par(`${data(v.criada_em)} ${hora(v.criada_em)}`, '#' + num)
-    .avanca(4).corte()
-  return e.bytes()
+  return (await papelRecibo(v, cfg, nomePdv, opts)).bytes()
 }
 
-export function bytesSeparacao(v: Venda, nomePdv: string, cfg: Config) {
-  const e = new Esc()
+/** Recibo do cliente, no layout do Loyverse (letra do celular, em negrito) */
+export async function papelRecibo(v: Venda, cfg: Config, nomePdv: string, opts: { segundaVia?: boolean } = {}) {
+  const p = new Papel()
   const num = numeroVenda(v.dispositivo_id, v.numero_local)
-  e.centro().negrito(true).tam(2, 2).ln('#' + num)
-    .tam(1, 2).quebra(v.cliente_nome || 'Balcao', 32)
-    .ln(data(v.criada_em)).tam(1, 1).negrito(false)
-    .esq().ln(`${data(v.criada_em)} ${hora(v.criada_em)}`).ln(`${cfg.loja.nome}, ${nomePdv}`).linha()
-    .centro().negrito(true).ln(cfg.loja.retirada || 'Retirar na Loja').negrito(false).esq().linha()
-    .tam(1, 2)
+  const l = await logo(cfg)
+  if (l) p.bits(l)
+  p.texto(cfg.loja.nome, { alinhar: 'centro', tam: 24 })
+  if (cfg.loja.subtitulo) p.texto(cfg.loja.subtitulo, { alinhar: 'centro', negrito: false })
+  if (opts.segundaVia) p.espaco(6).texto('*** 2ª VIA ***', { alinhar: 'centro' })
+  if (v.tipo === 'reembolso') p.espaco(6).texto('*** DEVOLUÇÃO ***', { alinhar: 'centro' })
+  p.espaco(14)
+    .texto(`Pedido: ${num}`, { negrito: false })
+  if (v.cliente_nome) p.texto(`Cliente: ${v.cliente_nome}`, { negrito: false })
+  p.texto(`Funcionário: ${v.funcionario_nome || '-'}`, { negrito: false })
+    .texto(`PDV: ${nomePdv}`, { negrito: false })
+    .tracejado().texto(cfg.loja.retirada || 'Retirar na Loja', { negrito: false }).tracejado()
   for (const it of v.itens) {
     const peso = it.vendido_por === 'peso'
-    e.quebra(`${quant(it.quantidade, peso)}${peso ? 'kg' : ''} x ${it.descricao}`)
+    p.par(it.descricao, reais(it.total), { negrito: false })
+    p.texto(`${quant(it.quantidade, peso)} x ${reais(it.preco_unitario)}`, { negrito: false }).espaco(10)
   }
-  e.tam(1, 1).linha().avanca(4).corte()
-  return e.bytes()
+  p.tracejado()
+  if (v.desconto > 0) p.par('Subtotal', reais(v.subtotal), { negrito: false }).par('Desconto', '-' + reais(v.desconto), { negrito: false })
+  p.espaco(4).par('Total', reais(v.total), { tam: 30 }).espaco(6)
+  for (const pg of v.pagamentos) {
+    p.par(pg.forma_nome, reais(pg.valor), { negrito: false })
+    if (pg.troco > 0) p.par('Troco', reais(pg.troco), { negrito: false })
+  }
+  p.tracejado()
+  const rodape = [cfg.recibo.rodape, `Você sabia que pode fazer seu pedido com antecedência pelo nosso WhatsApp? ${cfg.loja.whatsapp}`]
+    .filter(Boolean).join(' ')
+  p.texto(rodape, { alinhar: 'centro', negrito: false }).espaco(8)
+    .par(`${data(v.criada_em)} ${hora(v.criada_em)}`, '#' + num, { tam: 18, negrito: false })
+  return p
+}
+
+export async function bytesSeparacao(v: Venda, nomePdv: string, cfg: Config) {
+  return papelSeparacao(v, nomePdv, cfg).bytes()
+}
+
+/** Separação (comanda) como a do Loyverse: número grande, itens grandes em negrito, sem preço */
+export function papelSeparacao(v: Venda, nomePdv: string, cfg: Config) {
+  const p = new Papel()
+  const num = numeroVenda(v.dispositivo_id, v.numero_local)
+  p.texto('#' + num, { alinhar: 'centro', tam: 40 })
+  p.texto(v.cliente_nome || 'Balcão', { alinhar: 'centro', tam: 32 })
+  p.espaco(4).texto(`${data(v.criada_em)} ${hora(v.criada_em)}`, { negrito: false, tam: 20 })
+    .texto(`${cfg.loja.nome}, ${nomePdv}`, { negrito: false, tam: 20 })
+    .tracejado().texto(cfg.loja.retirada || 'Retirar na Loja', { alinhar: 'centro', tam: 26 }).tracejado()
+  for (const it of v.itens) {
+    const peso = it.vendido_por === 'peso'
+    p.texto(`${quant(it.quantidade, peso)} x ${it.descricao}`, { tam: 30 }).espaco(12)
+  }
+  p.tracejado()
+  return p
 }

@@ -73,6 +73,7 @@ export interface Venda {
 export interface VendaLocal extends Venda {
   sincronizada: 0 | 1
   numero_servidor?: number
+  cancelada?: boolean // cancelada no back office
   erro?: string
   busca: string // cliente sem acento, para achar o recibo pelo nome
 }

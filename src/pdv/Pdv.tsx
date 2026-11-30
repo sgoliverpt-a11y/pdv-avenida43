@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { dbLocal, lerParametro } from '../lib/db-local'
 import { iniciarFilaAutomatica } from '../lib/fila'
-import { baixarCatalogo, enviarPendentes } from '../lib/sincronizar'
+import { baixarCatalogo, baixarVendas, enviarPendentes } from '../lib/sincronizar'
 import type { Dispositivo, Funcionario } from '../lib/tipos'
 import { dataHora } from '../lib/util'
 import { aoMudarInstalar, ehIphone, instalar, jaInstalado, podeInstalar } from '../lib/instalar'
@@ -76,7 +76,9 @@ export function Pdv() {
   useEffect(() => {
     if (fase !== 'pronto') return
     const contar = () => { void dbLocal.vendas.where('sincronizada').equals(0).count().then(setPendentes) }
-    const subir = () => { void enviarPendentes().catch(() => {}).finally(contar) }
+    // Sobe as vendas deste celular e traz as dos outros PDVs (para Recibos e reimpressão)
+    let voltas = 0
+    const subir = () => { void enviarPendentes().catch(() => {}).finally(() => { contar(); if (voltas++ % 4 === 0) void baixarVendas({ dias: 3 }).catch(() => {}) }) }
     subir()
     const t = setInterval(subir, 30000)
     const on = () => { setOnline(true); subir() }

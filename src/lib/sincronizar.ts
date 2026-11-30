@@ -84,3 +84,39 @@ export async function enviarPendentes(): Promise<{ enviadas: number; erros: numb
 export async function salvarVendaLocal(v: VendaLocal) {
   await dbLocal.vendas.put(v)
 }
+
+/**
+ * Traz do sistema as vendas de TODOS os celulares (últimos dias, ou as de um cliente na busca)
+ * e guarda no celular como já enviadas. Assim Recibos mostra e reimprime venda de qualquer PDV,
+ * também sem internet depois. Vendas deste celular ainda não enviadas ficam como estão.
+ */
+export async function baixarVendas(o: { dias?: number; cliente?: string } = {}): Promise<number> {
+  if (!navigator.onLine) return 0
+  const desde = new Date(Date.now() - (o.dias ?? 45) * 86400000).toISOString()
+  const pendentes = new Set((await dbLocal.vendas.where('sincronizada').equals(0).primaryKeys()) as string[])
+  let total = 0
+  for (let de = 0; de < 5000; de += 500) {
+    let q = supabase.from('vendas')
+      .select('id, tipo, dispositivo_id, numero_local, numero, cliente_id, cliente_nome, funcionario_id, funcionario_nome, subtotal, desconto, total, status, observacao, criada_em, venda_itens(linha, variante_id, descricao, vendido_por, quantidade, preco_unitario, total), venda_pagamentos(forma_pagamento_id, forma_nome, valor, troco)')
+      .order('criada_em', { ascending: false }).range(de, de + 499)
+    q = o.cliente ? q.ilike('cliente_nome', `%${o.cliente}%`) : q.gte('criada_em', desde)
+    const { data, error } = await q
+    if (error) throw new Error(error.message)
+    const vendas: VendaLocal[] = data.filter((r) => !pendentes.has(r.id)).map((r) => ({
+      id: r.id, tipo: r.tipo, dispositivo_id: r.dispositivo_id, numero_local: r.numero_local,
+      cliente_id: r.cliente_id, cliente_nome: r.cliente_nome, funcionario_id: r.funcionario_id, funcionario_nome: r.funcionario_nome,
+      subtotal: Number(r.subtotal), desconto: Number(r.desconto), total: Number(r.total), observacao: r.observacao, criada_em: r.criada_em,
+      itens: [...r.venda_itens].sort((a, b) => a.linha - b.linha).map((i) => ({
+        linha: i.linha, variante_id: i.variante_id, descricao: i.descricao, vendido_por: i.vendido_por,
+        quantidade: Number(i.quantidade), preco_unitario: Number(i.preco_unitario), total: Number(i.total),
+      })),
+      pagamentos: r.venda_pagamentos.map((p) => ({ forma_pagamento_id: p.forma_pagamento_id, forma_nome: p.forma_nome, valor: Number(p.valor), troco: Number(p.troco) })),
+      sincronizada: 1, numero_servidor: r.numero, cancelada: r.status === 'cancelada',
+      busca: semAcento(r.cliente_nome ?? ''),
+    }))
+    await dbLocal.vendas.bulkPut(vendas)
+    total += vendas.length
+    if (data.length < 500) break
+  }
+  return total
+}

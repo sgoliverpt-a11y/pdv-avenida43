@@ -152,3 +152,4 @@ input:focus, select:focus { outline: 2px solid var(--verde); border-color: trans
 .numpad button:active { background: var(--verde-claro); }
 .numpad .apagar { color: var(--suave); font-size: 1.4rem; }
 :root[data-tema='escuro'] .aviso { color: var(--alerta) !important; }
+.riscado { text-decoration: line-through; color: var(--suave); }

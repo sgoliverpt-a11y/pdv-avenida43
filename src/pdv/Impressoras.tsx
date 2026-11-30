@@ -5,7 +5,7 @@ import { Esc } from '../lib/escpos'
 import { lerParametro } from '../lib/db-local'
 import { logo } from '../lib/recibo'
 import type { Config } from '../lib/tipos'
-import { bluetoothDisponivel, definirModoSeguro, prepararImpressora, desconectar, enviar, escolherImpressora, impressoraSalva, modoSeguro, type Funcao } from '../lib/impressora'
+import { bluetoothDisponivel, definirModoSeguro, prepararImpressora, desconectar, enviar, escolherImpressora, impressoraSalva, mensagemErro, modoSeguro, type Funcao } from '../lib/impressora'
 
 const NOMES: Record<Funcao, string> = { recibo: 'Recibo', separacao: 'Separação' }
 
@@ -25,10 +25,10 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
     setMsg('')
     try {
       const nome = await escolherImpressora(f)
-      desconectar(f)
+      void desconectar(f)
       setSalvas((s) => ({ ...s, [f]: impressoraSalva(f) }))
       setMsg(`${NOMES[f]}: ${nome} configurada.`)
-    } catch (e) { setMsg('Não conectou: ' + (e as Error).message) }
+    } catch (e) { setMsg('Não conectou: ' + mensagemErro(e)) }
   }
 
   async function testar(f: Funcao) {
@@ -43,7 +43,7 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
       const t0 = performance.now()
       await enviar(f, b)
       setMsg(`Teste enviado em ${((performance.now() - t0) / 1000).toFixed(1)} s.`)
-    } catch (e) { setMsg('Falhou: ' + (e as Error).message) } finally { desconectar(f) }
+    } catch (e) { setMsg('Falhou: ' + mensagemErro(e)) } finally { void desconectar(f) }
   }
 
   if (!bluetoothDisponivel()) return (

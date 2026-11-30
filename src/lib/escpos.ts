@@ -2,7 +2,7 @@
 // A impressora não aceita os códigos de acento: todo texto sai sem acentos.
 
 export const COLUNAS = 32
-const FAIXA = 48 // linhas por faixa de imagem
+const FAIXA = 24 // linhas por faixa de imagem
 
 export const tirarAcentos = (s: string) =>
   [...s.normalize('NFD').replace(/[̀-ͯ]/g, '')]
@@ -40,26 +40,14 @@ export class Esc {
   avanca(n = 3) { return this.raw(0x1b, 0x64, n) }
   corte() { return this.raw(0x1d, 0x56, 0x42, 0x00) }
   /** imagem 1 bit (GS v 0). bits: 1 = preto, linha a linha, largura em bytes */
-  // Vai em faixas: as Kapbom (Bluetooth) perdem a imagem inteira quando ela chega num bloco só.
-  // Linhas em branco não são enviadas como imagem: viram um avanço de papel (ESC J), que é bem menor.
+  // Vai em faixas de 24 linhas: as Kapbom (Bluetooth) perdem a imagem inteira quando ela chega num bloco só.
+  // As linhas em branco vão como imagem também: a Kapbom ignora o avanço de papel (ESC J) entre faixas
+  // e as linhas saíam encavaladas (teste de 30/11/2026).
   imagem(bits: Uint8Array, larguraBytes: number, altura: number) {
-    const branca = (y: number) => {
-      for (let i = y * larguraBytes, f = i + larguraBytes; i < f; i++) if (bits[i]) return false
-      return true
-    }
-    let y = 0
-    while (y < altura) {
-      if (branca(y)) {
-        let n = 0
-        while (y < altura && branca(y)) { y++; n++ }
-        while (n > 0) { const p = Math.min(255, n); this.raw(0x1b, 0x4a, p); n -= p }
-        continue
-      }
-      let h = 0
-      while (y + h < altura && h < FAIXA && !branca(y + h)) h++
+    for (let y = 0; y < altura; y += FAIXA) {
+      const h = Math.min(FAIXA, altura - y)
       this.raw(0x1d, 0x76, 0x30, 0x00, larguraBytes & 0xff, larguraBytes >> 8, h & 0xff, h >> 8)
       for (const x of bits.subarray(y * larguraBytes, (y + h) * larguraBytes)) this.b.push(x)
-      y += h
     }
     return this
   }

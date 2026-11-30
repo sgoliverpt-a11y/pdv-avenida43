@@ -113,7 +113,7 @@ export function Recibos({ onAbrirCliente }: { onAbrirCliente?: (id: string) => v
           </tbody>
         </table>
       )}
-      {lista?.length === 2000 && <p className="suave pequeno">Mostrando os 2.000 recibos mais recentes. Diminua o período para ver os mais antigos.</p>}
+      {lista?.length === 1000 && <p className="suave pequeno">Mostrando os 1.000 recibos mais recentes. Diminua o período para ver os mais antigos.</p>}
 
       {aberto && <ReciboDetalhe recibo={aberto} onFechar={() => setAberto(null)}
         onCliente={onAbrirCliente ? (id) => { setAberto(null); onAbrirCliente(id) } : undefined}

@@ -181,3 +181,23 @@ kbd { font: inherit; font-size: .8rem; padding: 1px 5px; border: 1px solid #ccc;
 .adm-falha { max-width: 520px; display: grid; gap: 10px; }
 .adm-falha h2, .adm-falha p { margin: 0; }
 .adm-falha pre { white-space: pre-wrap; background: #fdecea; color: #b3261e; padding: 10px; border-radius: 8px; font-size: .85rem; margin: 0; }
+
+/* Fiados */
+.extrato-topo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 20px 0 8px; }
+.extrato-topo h3 { margin: 0; flex: 1; }
+.dia-fiado { border: 1px solid #eee; border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+.dia-cab { display: flex; justify-content: space-between; padding: 8px 10px; background: #fafaf8; }
+.dia-cab.total { background: none; border-top: 2px solid #ddd; margin-top: 4px; font-size: 1.05rem; }
+.dia-item { display: flex; justify-content: space-between; gap: 12px; padding: 5px 10px; border-top: 1px solid #f2f2ee; font-size: .9rem; }
+.saldo-grande small { font-size: .85rem; font-weight: 400; }
+
+/* Relatórios */
+.abas-rel { margin-bottom: 14px; display: inline-flex; }
+.rel-colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 24px; align-items: start; }
+.rel-colunas h3 { margin: 8px 0; }
+.barra-rel { display: block; height: 10px; background: #f0f0ec; border-radius: 5px; overflow: hidden; min-width: 80px; }
+.barra-rel span { display: block; height: 100%; background: var(--verde); border-radius: 5px; }
+.largo-barra { width: 35%; }
+.adm-lista .sub-linha td { background: #fafaf8; font-size: .88rem; padding-top: 4px; padding-bottom: 4px; }
+.adm-lista .sub-linha td:first-child { padding-left: 28px; color: var(--suave); }
+.adm-lista tfoot td { border-top: 2px solid #e4e4e0; padding: 10px 12px; }

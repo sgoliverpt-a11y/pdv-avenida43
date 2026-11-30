@@ -1,0 +1,62 @@
+# Monta o APK do PDV (projeto Capacitor em android/).
+# O APK sai SEM assinatura numa pré-release "apk-ci-<commit>"; a assinatura é feita fora daqui,
+# com a chave guardada nos arquivos do projeto (nunca no repositório).
+name: APK Android
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - 'apk-www/**'
+      - 'capacitor.config.ts'
+      - '.github/workflows/apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Dependências
+        run: npm ci
+      - name: Copiar configuração para o Android
+        run: npx cap sync android
+      - name: Montar APK
+        run: |
+          set -o pipefail
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log
+      - name: Publicar APK sem assinatura
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk pdv-sem-assinatura.apk
+          cp "$BT/lib/apksigner.jar" apksigner.jar
+          TAG="apk-ci-${GITHUB_SHA::7}"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" pdv-sem-assinatura.apk apksigner.jar --prerelease --target "$GITHUB_SHA" \
+            --title "APK sem assinatura ($TAG)" --notes "Gerado automaticamente. Não instalar: falta assinar."
+      - name: Publicar log da falha
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-ci-falhou-${GITHUB_SHA::7}"
+          touch build.log
+          tail -c 200000 build.log > falha.log
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" falha.log --prerelease --target "$GITHUB_SHA" --title "Falha no APK ($TAG)" --notes "Log da montagem."

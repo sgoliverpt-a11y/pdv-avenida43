@@ -2,6 +2,9 @@
 import { useEffect, useState } from 'react'
 import { aoMudarFila, pendentesNaFila, processarFila } from '../lib/fila'
 import { Esc } from '../lib/escpos'
+import { lerParametro } from '../lib/db-local'
+import { logo } from '../lib/recibo'
+import type { Config } from '../lib/tipos'
 import { bluetoothDisponivel, desconectar, enviar, escolherImpressora, impressoraSalva, type Funcao } from '../lib/impressora'
 
 const NOMES: Record<Funcao, string> = { recibo: 'Recibo', separacao: 'Separação' }
@@ -30,7 +33,10 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
   async function testar(f: Funcao) {
     setMsg('')
     try {
-      const b = new Esc().centro().negrito(true).ln('TESTE ' + NOMES[f].toUpperCase()).negrito(false)
+      const e = new Esc().centro()
+      const l = f === 'recibo' ? await logo(await lerParametro<Config>('config')) : null
+      if (l) e.imagem(l.bits, l.larguraBytes, l.altura).ln()
+      const b = e.negrito(true).ln('TESTE ' + NOMES[f].toUpperCase()).negrito(false)
         .ln('PDV Avenida 43').ln(new Date().toLocaleString('pt-BR')).avanca(3).corte().bytes()
       await enviar(f, b)
       setMsg('Teste enviado.')

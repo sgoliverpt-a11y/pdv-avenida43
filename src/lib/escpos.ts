@@ -39,9 +39,13 @@ export class Esc {
   avanca(n = 3) { return this.raw(0x1b, 0x64, n) }
   corte() { return this.raw(0x1d, 0x56, 0x42, 0x00) }
   /** imagem 1 bit (GS v 0). bits: 1 = preto, linha a linha, largura em bytes */
+  // Vai em faixas de 24 linhas: as Kapbom (Bluetooth) perdem a imagem inteira quando ela chega num bloco só
   imagem(bits: Uint8Array, larguraBytes: number, altura: number) {
-    this.raw(0x1d, 0x76, 0x30, 0x00, larguraBytes & 0xff, larguraBytes >> 8, altura & 0xff, altura >> 8)
-    for (const x of bits) this.b.push(x)
+    for (let y = 0; y < altura; y += 24) {
+      const h = Math.min(24, altura - y)
+      this.raw(0x1d, 0x76, 0x30, 0x00, larguraBytes & 0xff, larguraBytes >> 8, h & 0xff, h >> 8)
+      for (const x of bits.subarray(y * larguraBytes, (y + h) * larguraBytes)) this.b.push(x)
+    }
     return this
   }
   bytes() { return new Uint8Array(this.b) }

@@ -1,3 +1,6 @@
+// No APK, tudo passa pela ponte nativa (impressora-nativa.ts): impressora lembrada pelo endereço,
+// reconexão sozinha e Bluetooth clássico. O resto deste arquivo é a Web Bluetooth do Chrome.
+//
 // Conexão Bluetooth (BLE) com as Kapbom 58 mm, validada no teste de 27/11/2026:
 // serviço 49535343-fe7d-..., característica 49535343-8841-....
 // Os recibos são imagem (~20 a 50 KB). Todo pacote espera a confirmação da impressora: sem isso,
@@ -10,6 +13,8 @@ export const CARACTERISTICA = '49535343-8841-43f4-a8d4-ecbe34729bb3'
 const PACOTE = 180
 const PACOTE_SEGURO = 100
 
+import { nativa, noApk, paraBase64 } from './impressora-nativa'
+
 export const modoSeguro = () => { try { return localStorage.getItem('impressao_segura') === '1' } catch { return false } }
 export const definirModoSeguro = (v: boolean) => { try { localStorage.setItem('impressao_segura', v ? '1' : '0') } catch { /* sem armazenamento */ } }
 
@@ -18,14 +23,21 @@ export type Funcao = 'recibo' | 'separacao'
 const aparelhos = new Map<Funcao, BluetoothDevice>()
 const canais = new Map<Funcao, BluetoothRemoteGATTCharacteristic>()
 
-const chaveId = (f: Funcao) => `impressora_${f}`
-export const bluetoothDisponivel = () => typeof navigator !== 'undefined' && !!navigator.bluetooth
+// No APK a chave é outra: lá o id é o endereço (MAC) da impressora, no Chrome é um código do próprio Chrome
+const chaveId = (f: Funcao) => (noApk() ? `impressora_apk_${f}` : `impressora_${f}`)
+export const bluetoothDisponivel = () => noApk() || (typeof navigator !== 'undefined' && !!navigator.bluetooth)
 
 /** Código curto para diferenciar impressoras com o mesmo nome Bluetooth */
 export const codigoImpressora = (id: string) => id.replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase()
 
 export function impressoraSalva(f: Funcao): { id: string; nome: string } | null {
   try { return JSON.parse(localStorage.getItem(chaveId(f)) || 'null') } catch { return null }
+}
+
+/** APK: guarda a impressora escolhida na lista do próprio PDV */
+export function salvarImpressoraApk(f: Funcao, endereco: string, nome: string) {
+  try { localStorage.setItem(chaveId(f), JSON.stringify({ id: endereco, nome })) } catch { /* sem armazenamento */ }
+  avisarConexao()
 }
 
 /** Abre a lista do Bluetooth para escolher a impressora. Precisa ser chamado num toque do usuário. */
@@ -64,7 +76,7 @@ const avisarConexao = () => ouvintes.forEach((fn) => fn())
 
 /** Impressoras escolhidas neste celular que o Chrome esqueceu desde que o app abriu */
 export async function impressorasParaReconectar(): Promise<Funcao[]> {
-  if (!bluetoothDisponivel()) return []
+  if (!bluetoothDisponivel() || noApk()) return [] // no APK reconecta sozinho
   const faltam: Funcao[] = []
   for (const f of ['recibo', 'separacao'] as Funcao[]) if (impressoraSalva(f) && !(await recuperar(f))) faltam.push(f)
   return faltam
@@ -85,6 +97,7 @@ export async function reconectar(f: Funcao) {
 /** Impressora pronta para uso sem toque (a fila só imprime nestas) */
 export async function temImpressora(f: Funcao) {
   if (!bluetoothDisponivel() || !impressoraSalva(f)) return false
+  if (noApk()) return true
   if (await recuperar(f)) return true
   avisarConexao() // escolhida mas esquecida pelo Chrome: mostra o aviso no topo do PDV
   return false
@@ -109,7 +122,17 @@ async function conectar(f: Funcao): Promise<BluetoothRemoteGATTCharacteristic> {
 }
 
 /** Conecta já (chamar logo no toque, antes de outras esperas) */
-export async function prepararImpressora(f: Funcao) { await conectar(f) }
+export async function prepararImpressora(f: Funcao): Promise<string | null> {
+  if (noApk()) return (await nativa.conectar({ endereco: enderecoApk(f) })).meio
+  await conectar(f)
+  return null
+}
+
+function enderecoApk(f: Funcao) {
+  const salva = impressoraSalva(f)
+  if (!salva) throw new Error('Impressora de ' + f + ' não configurada neste celular')
+  return salva.id
+}
 
 // Um envio por vez neste celular. Sem isso, a fila automática podia soltar a impressora
 // (desconectar) no meio de um teste ou de outro recibo, principalmente quando Recibo e
@@ -124,6 +147,7 @@ function naVez<T>(fn: () => Promise<T>): Promise<T> {
 /** Desconecta para liberar a impressora para os outros celulares (depois dos envios em andamento) */
 export function desconectar(f: Funcao) {
   return naVez(async () => {
+    if (noApk()) { const s = impressoraSalva(f); if (s) await nativa.soltar({ endereco: s.id }); return }
     const d = aparelhos.get(f)
     canais.delete(f)
     if (d?.gatt?.connected) d.gatt.disconnect()
@@ -144,6 +168,7 @@ export function mensagemErro(e: unknown) {
 
 export function enviar(f: Funcao, bytes: Uint8Array) {
   return naVez(async () => {
+    if (noApk()) { await nativa.enviar({ endereco: enderecoApk(f), dados: paraBase64(bytes), seguro: modoSeguro() }); return }
     let car = await conectarComTentativas(f)
     let tam = modoSeguro() ? PACOTE_SEGURO : PACOTE
     let quedas = 0

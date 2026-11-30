@@ -4,6 +4,8 @@ import { dbLocal } from '../lib/db-local'
 import { extratoFiado, imprimirExtrato, porDia, receberFiado, saldosFiado, type Extrato, type SaldoFiado } from '../lib/fiado'
 import type { FormaPagamento, Funcionario } from '../lib/tipos'
 import { brl, dataHora, lerNumero, qtd, semAcento } from '../lib/util'
+import { teclarValor } from '../lib/teclado'
+import { Mostrador, Teclado } from './Teclado'
 
 type Periodo = 'tudo' | 'mes' | '30' | '7'
 const inicio = (p: Periodo) => {
@@ -25,6 +27,7 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
   const [formas, setFormas] = useState<FormaPagamento[]>([])
   const [recebendo, setRecebendo] = useState(false)
   const [valor, setValor] = useState('')
+  const [substituir, setSubstituir] = useState(true)
   const [forma, setForma] = useState<FormaPagamento | null>(null)
   const [aviso, setAviso] = useState('')
 
@@ -120,7 +123,8 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
               <div className="total-geral grande-total"><span>Total devendo</span><b className="devendo">{brl(extrato.saldo)}</b></div>
               {recebendo ? (
                 <div className="form cartao">
-                  <label>Valor pago (R$)<input inputMode="decimal" autoFocus placeholder={brl(extrato.saldo)} value={valor} onChange={(e) => setValor(e.target.value)} /></label>
+                  <Mostrador rotulo="Valor pago" ativo vazio={!valor} texto={brl(lerNumero(valor) ?? 0)} />
+                  <Teclado virgula={false} onTecla={(t) => { setValor(teclarValor(valor, t, substituir)); setSubstituir(false) }} />
                   <div className="formas">{formas.map((f) => <button key={f.id} className={f.id === forma?.id ? 'forma ativa' : 'forma'} onClick={() => setForma(f)}>{f.nome}</button>)}</div>
                   <div className="grade-botoes dupla">
                     <button className="botao secundario" onClick={() => setRecebendo(false)}>Cancelar</button>
@@ -130,7 +134,7 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
               ) : (
                 <div className="grade-botoes dupla">
                   <button className="botao secundario" onClick={imprimir}>Imprimir extrato</button>
-                  <button className="botao" disabled={extrato.saldo <= 0} onClick={() => { setRecebendo(true); setValor(String(extrato.saldo).replace('.', ',')) }}>Receber pagamento</button>
+                  <button className="botao" disabled={extrato.saldo <= 0} onClick={() => { setRecebendo(true); setValor(String(extrato.saldo).replace('.', ',')); setSubstituir(true) }}>Receber pagamento</button>
                 </div>
               )}
             </>

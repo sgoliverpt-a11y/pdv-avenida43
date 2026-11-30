@@ -201,3 +201,13 @@ kbd { font: inherit; font-size: .8rem; padding: 1px 5px; border: 1px solid #ccc;
 .adm-lista .sub-linha td { background: #fafaf8; font-size: .88rem; padding-top: 4px; padding-bottom: 4px; }
 .adm-lista .sub-linha td:first-child { padding-left: 28px; color: var(--suave); }
 .adm-lista tfoot td { border-top: 2px solid #e4e4e0; padding: 10px 12px; }
+
+/* Funcionários e configurações */
+.linha-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.linha-form label { display: grid; gap: 4px; font-size: .85rem; color: var(--suave); }
+td .linha-form { align-items: center; }
+.input-tabela { width: 100% !important; max-width: 260px; }
+.adm-seta { border: 1px solid #ddd; background: #fff; border-radius: 6px; width: 28px; height: 28px; margin-right: 4px; font-size: .7rem; }
+.config-recibo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: start; }
+.previa-recibo { margin: 6px 0 0; padding: 16px 14px; width: calc(32ch + 28px); background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .15); font: 13px/1.35 ui-monospace, 'Courier New', monospace; white-space: pre; overflow: hidden; }
+@media (max-width: 900px) { .config-recibo { grid-template-columns: 1fr; } }

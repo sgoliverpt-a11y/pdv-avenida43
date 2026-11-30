@@ -8,6 +8,7 @@ import type { Config } from '../lib/tipos'
 import { bluetoothDisponivel, definirModoSeguro, prepararImpressora, desconectar, enviar, codigoImpressora, escolherImpressora, impressoraSalva, mensagemErro, modoSeguro, salvarImpressoraApk, type Funcao } from '../lib/impressora'
 import { nativa, noApk, NOME_MEIO, ordenarAparelhos, type AparelhoBluetooth } from '../lib/impressora-nativa'
 
+const LINK_APK = 'https://github.com/sgoliverpt-a11y/pdv-avenida43/releases/latest/download/pdv-avenida43.apk'
 const NOMES: Record<Funcao, string> = { recibo: 'Recibo', separacao: 'Separação' }
 
 export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
@@ -103,6 +104,9 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
         </section>
         <p className="suave">Dica: o celular conecta, imprime e solta a impressora. Assim os 4 celulares usam as mesmas impressoras.</p>
         {noApk() && <p className="suave">App instalado: a impressora fica lembrada e conecta sozinha, não precisa escolher de novo.</p>}
+        {!noApk() && /Android/i.test(navigator.userAgent) && (
+          <p className="suave">Cansou de reconectar? <a href={LINK_APK}>Baixe o app do PDV</a>: nele a impressora conecta sozinha.</p>
+        )}
       </div>
     </div>
   )

@@ -6,6 +6,8 @@ import type { Cliente, FormaPagamento, Funcionario, ItemCarrinho, Pagamento, Ven
 import { arred2, brl, lerNumero, numeroVenda } from '../lib/util'
 import { finalizarVenda, imprimirVenda } from '../lib/venda'
 import { ClienteModal } from './ClienteModal'
+import { teclarValor } from '../lib/teclado'
+import { Mostrador, Teclado } from './Teclado'
 
 const virgula = (v: number) => v.toFixed(2).replace('.', ',')
 
@@ -28,6 +30,8 @@ export function Cobrar({ itens, cliente, funcionario, onCliente, onVoltar, onCon
   const [erro, setErro] = useState('')
   const [feita, setFeita] = useState<VendaLocal | null>(null)
   const [escolhendo, setEscolhendo] = useState(false)
+  // Primeira tecla substitui o valor sugerido (ex.: o "falta pagar" já preenchido)
+  const [substituir, setSubstituir] = useState(true)
 
   useEffect(() => { void dbLocal.formas.toArray().then((l) => setFormas(l.sort((a, b) => a.ordem - b.ordem))) }, [])
 
@@ -56,7 +60,7 @@ export function Cobrar({ itens, cliente, funcionario, onCliente, onVoltar, onCon
     const novas = [...partes, { forma_pagamento_id: f.id, forma_nome: f.nome, valor: arred2(v), troco: t }]
     setPartes(novas)
     const falta = arred2(Math.max(0, total - novas.reduce((s, p) => s + p.valor - p.troco, 0)))
-    setValorParte(falta ? virgula(falta) : '')
+    setValorParte(falta ? virgula(falta) : ''); setSubstituir(true)
   }
 
   async function confirmar() {
@@ -109,14 +113,13 @@ export function Cobrar({ itens, cliente, funcionario, onCliente, onVoltar, onCon
             {partes.map((p, k) => (
               <div key={k} className="cartao parte">
                 <span>{p.forma_nome}: <b>{brl(p.valor)}</b>{p.troco > 0 && <small> · troco {brl(p.troco)}</small>}</span>
-                <button className="icone escuro" aria-label="Tirar" onClick={() => { const n = partes.filter((_, i) => i !== k); setPartes(n); setValorParte(virgula(arred2(total - n.reduce((s, x) => s + x.valor - x.troco, 0)))) }}>✕</button>
+                <button className="icone escuro" aria-label="Tirar" onClick={() => { const n = partes.filter((_, i) => i !== k); setPartes(n); setValorParte(virgula(arred2(total - n.reduce((s, x) => s + x.valor - x.troco, 0)))); setSubstituir(true) }}>✕</button>
               </div>
             ))}
             {restante > 0 && (
               <div className="form">
-                <label>Valor desta parte (R$)
-                  <input inputMode="decimal" placeholder={virgula(restante)} value={valorParte} onChange={(e) => setValorParte(e.target.value)} />
-                </label>
+                <Mostrador rotulo="Valor desta parte" ativo vazio={!valorParte} texto={brl(lerNumero(valorParte) ?? restante)} />
+                <Teclado virgula={false} onTecla={(t) => { setValorParte(teclarValor(valorParte, t, substituir)); setSubstituir(false) }} />
                 <p className="suave">Digite o valor e toque na forma de pagamento.</p>
                 <div className="formas">
                   {formas.map((f) => <button key={f.id} className="forma" onClick={() => adicionarParte(f)}>{f.nome}</button>)}
@@ -129,20 +132,19 @@ export function Cobrar({ itens, cliente, funcionario, onCliente, onVoltar, onCon
           <>
             <div className="formas">
               {formas.map((f) => (
-                <button key={f.id} className={f.id === forma?.id ? 'forma ativa' : 'forma'} onClick={() => { setForma(f); setRecebido('') }}>{f.nome}</button>
+                <button key={f.id} className={f.id === forma?.id ? 'forma ativa' : 'forma'} onClick={() => { setForma(f); setRecebido(''); setSubstituir(true) }}>{f.nome}</button>
               ))}
             </div>
-            <button className="botao secundario" onClick={() => { setDividir(true); setForma(null); setValorParte(virgula(total)) }}>Dividir pagamento</button>
+            <button className="botao secundario" onClick={() => { setDividir(true); setForma(null); setValorParte(virgula(total)); setSubstituir(true) }}>Dividir pagamento</button>
             {dinheiro && (
               <div className="form">
-                <label>Valor recebido (R$)
-                  <input inputMode="decimal" autoFocus placeholder={brl(total)} value={recebido} onChange={(e) => setRecebido(e.target.value)} />
-                </label>
+                <Mostrador rotulo="Valor recebido" ativo vazio={!recebido} texto={brl(lerNumero(recebido) ?? total)} />
                 <div className="sugestoes">
                   {[...new Set([total, Math.ceil(total / 10) * 10, Math.ceil(total / 50) * 50, Math.ceil(total / 100) * 100])].map((s) => (
-                    <button key={s} className="chip" onClick={() => setRecebido(virgula(s))}>{brl(s)}</button>
+                    <button key={s} className="chip" onClick={() => { setRecebido(virgula(s)); setSubstituir(true) }}>{brl(s)}</button>
                   ))}
                 </div>
+                <Teclado virgula={false} onTecla={(t) => { setRecebido(teclarValor(recebido, t, substituir)); setSubstituir(false) }} />
                 <p className="troco">Troco: <b>{brl(troco)}</b></p>
                 {r < total && <p className="erro">O valor recebido é menor que o total.</p>}
               </div>

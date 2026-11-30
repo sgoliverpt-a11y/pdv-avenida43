@@ -5,7 +5,7 @@ import { Esc } from '../lib/escpos'
 import { lerParametro } from '../lib/db-local'
 import { logo } from '../lib/recibo'
 import type { Config } from '../lib/tipos'
-import { bluetoothDisponivel, desconectar, enviar, escolherImpressora, impressoraSalva, type Funcao } from '../lib/impressora'
+import { bluetoothDisponivel, definirModoSeguro, desconectar, enviar, escolherImpressora, impressoraSalva, modoSeguro, type Funcao } from '../lib/impressora'
 
 const NOMES: Record<Funcao, string> = { recibo: 'Recibo', separacao: 'Separação' }
 
@@ -13,6 +13,7 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
   const [salvas, setSalvas] = useState({ recibo: impressoraSalva('recibo'), separacao: impressoraSalva('separacao') })
   const [pendentes, setPendentes] = useState(0)
   const [msg, setMsg] = useState('')
+  const [seguro, setSeguro] = useState(modoSeguro())
 
   useEffect(() => {
     const atualizar = () => { void pendentesNaFila().then(setPendentes) }
@@ -38,8 +39,9 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
       if (l) e.imagem(l.bits, l.larguraBytes, l.altura).ln()
       const b = e.negrito(true).ln('TESTE ' + NOMES[f].toUpperCase()).negrito(false)
         .ln('PDV Avenida 43').ln(new Date().toLocaleString('pt-BR')).avanca(3).corte().bytes()
+      const t0 = performance.now()
       await enviar(f, b)
-      setMsg('Teste enviado.')
+      setMsg(`Teste enviado em ${((performance.now() - t0) / 1000).toFixed(1)} s.`)
     } catch (e) { setMsg('Falhou: ' + (e as Error).message) } finally { desconectar(f) }
   }
 
@@ -70,6 +72,14 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
           <h3>Fila de impressão</h3>
           <p className="suave">{pendentes ? `${pendentes} aguardando` : 'Nada aguardando'}</p>
           <button className="botao secundario" onClick={() => processarFila()}>Imprimir agora</button>
+        </section>
+        <section className="cartao">
+          <h3>Velocidade</h3>
+          <label className="linha-check">
+            <input type="checkbox" checked={seguro} onChange={(e) => { definirModoSeguro(e.target.checked); setSeguro(e.target.checked) }} />
+            {' '}Impressão segura (mais lenta)
+          </label>
+          <p className="suave">Ligue só se o recibo sair cortado ou com riscos. Vale só para este celular.</p>
         </section>
         <p className="suave">Dica: o celular conecta, imprime e solta a impressora. Assim os 4 celulares usam as mesmas Kapbom.</p>
       </div>

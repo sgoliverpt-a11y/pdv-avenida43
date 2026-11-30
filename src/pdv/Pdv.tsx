@@ -15,6 +15,10 @@ import { Fiados } from './Fiados'
 import { Impressoras } from './Impressoras'
 import './pdv.css'
 
+// Tema escolhido neste celular (claro é o padrão, como o Loyverse)
+type Tema = 'claro' | 'escuro'
+const lerTema = (): Tema => { try { return localStorage.getItem('tema') === 'escuro' ? 'escuro' : 'claro' } catch { return 'claro' } }
+
 type Tela = 'vendas' | 'recibos' | 'fiados' | 'impressoras'
 const CHAVE_FUNC = 'funcionario'
 // Fica logado neste celular até alguém tocar em Trocar funcionário ou Sair
@@ -30,6 +34,14 @@ export function Pdv() {
   const [pendentes, setPendentes] = useState(0)
   const [catalogoEm, setCatalogoEm] = useState<string | null>(null)
   const [online, setOnline] = useState(navigator.onLine)
+  const [tema, setTema] = useState<Tema>(lerTema)
+  useEffect(() => {
+    const raiz = document.documentElement
+    raiz.dataset.tema = tema
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tema === 'escuro' ? '#1b5e20' : '#4caf50')
+    try { localStorage.setItem('tema', tema) } catch { /* sem armazenamento */ }
+    return () => { delete raiz.dataset.tema }
+  }, [tema])
   const [, setInstalavel] = useState(podeInstalar()) // só para redesenhar quando o Chrome avisar
   const [ajudaInstalar, setAjudaInstalar] = useState(false)
   useEffect(() => aoMudarInstalar(() => setInstalavel(podeInstalar())), [])
@@ -158,6 +170,7 @@ export function Pdv() {
             <button onClick={() => ir('fiados')}>📒 Fiados</button>
             <button onClick={() => ir('impressoras')}>🖨 Impressoras</button>
             {!jaInstalado() && <button onClick={instalarApp}>📲 Instalar app no celular</button>}
+            <button onClick={() => { setTema(tema === 'escuro' ? 'claro' : 'escuro'); setMenu(false) }}>{tema === 'escuro' ? '☀️ Modo claro' : '🌙 Modo escuro'}</button>
             <button onClick={atualizarCatalogo}>⟳ Atualizar produtos</button>
             <button onClick={trocarFuncionario}>👤 Trocar funcionário</button>
             <button onClick={sair}>⎋ Sair da conta da loja</button>

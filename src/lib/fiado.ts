@@ -4,7 +4,7 @@
 import { supabase } from './supabase'
 import { dbLocal, lerParametro } from './db-local'
 import { enfileirar } from './fila'
-import { Esc } from './escpos'
+import { Papel } from './termica'
 import { data, hora, logo, reais } from './recibo'
 import type { Cliente, Config, FormaPagamento, Funcionario, VendidoPor } from './tipos'
 import { arred2, novoId, numeroVenda } from './util'
@@ -99,30 +99,32 @@ export function porDia(compras: CompraFiado[]) {
 export async function imprimirExtrato(x: Extrato) {
   const cfg = await lerParametro<Config>('config')
   if (!cfg) return
-  const e = new Esc().centro()
+  const p = new Papel()
   const l = await logo(cfg)
-  if (l) e.imagem(l.bits, l.larguraBytes, l.altura).ln()
-  e.negrito(true).ln(cfg.loja.nome).negrito(false)
-    .ln().negrito(true).tam(1, 2).ln('EXTRATO FIADO').tam(1, 1).negrito(false).esq()
-    .ln(`Cliente: ${x.cliente.nome}`)
-    .ln(x.desde ? `Periodo: desde ${data(x.desde)}` : 'Periodo: todas as compras')
-    .linha()
+  if (l) p.bits(l)
+  p.texto(cfg.loja.nome, { alinhar: 'centro', tam: 24 }).espaco(8)
+    .texto('EXTRATO FIADO', { alinhar: 'centro', tam: 30 }).espaco(6)
+    .texto(`Cliente: ${x.cliente.nome}`, { tam: 24 })
+    .texto(x.desde ? `Período: desde ${data(x.desde)}` : 'Período: todas as compras', { negrito: false })
+    .tracejado()
   for (const g of porDia(x.compras)) {
-    e.negrito(true).par(g.dia, reais(g.total)).negrito(false)
+    p.par(g.dia, reais(g.total), { tam: 24 })
     for (const c of g.compras) for (const it of c.itens) {
       const peso = it.vendido_por === 'peso'
-      e.par(' ' + it.descricao, reais(it.total))
-      e.ln(`   ${(peso ? it.quantidade.toFixed(3) : String(+it.quantidade.toFixed(3))).replace('.', ',')}${peso ? ' kg' : ''} x ${reais(it.preco_unitario)}`)
+      p.par(it.descricao, reais(it.total), { negrito: false })
+      p.texto(`${(peso ? it.quantidade.toFixed(3) : String(+it.quantidade.toFixed(3))).replace('.', ',')} x ${reais(it.preco_unitario)}`, { negrito: false, tam: 20 })
     }
+    p.espaco(10)
   }
-  if (!x.compras.length) e.ln('Nenhuma compra no periodo.')
+  if (!x.compras.length) p.texto('Nenhuma compra no período.', { negrito: false })
   const totalCompras = arred2(x.compras.reduce((s, c) => s + c.valor, 0))
-  e.linha().par('Total das compras', reais(totalCompras))
+  p.tracejado().par('Total das compras', reais(totalCompras))
   if (x.pagamentos.length) {
-    e.linha().ln('Pagamentos:')
-    for (const p of x.pagamentos) e.par(` ${data(p.criado_em)} ${p.forma_nome}`, '-' + reais(p.valor))
+    p.tracejado().texto('Pagamentos')
+    for (const pg of x.pagamentos) p.par(`${data(pg.criado_em)} ${pg.forma_nome}`, '-' + reais(pg.valor), { negrito: false })
   }
-  e.linha().negrito(true).tam(1, 2).par('TOTAL DEVENDO', reais(x.saldo)).tam(1, 1).negrito(false)
-    .linha().par(`${data(new Date().toISOString())} ${hora(new Date().toISOString())}`, '').avanca(4).corte()
-  await enfileirar(novoId(), 'recibo', e.bytes(), false)
+  const agora = new Date().toISOString()
+  p.tracejado().par('TOTAL DEVENDO', reais(x.saldo), { tam: 30 }).tracejado()
+    .texto(`${data(agora)} ${hora(agora)}`, { negrito: false, tam: 18 })
+  await enfileirar(novoId(), 'recibo', p.bytes(), false)
 }

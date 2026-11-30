@@ -9,6 +9,8 @@ import { Recibos } from './Recibos'
 import { Clientes } from './Clientes'
 import { Fiados } from './Fiados'
 import { Relatorios } from './Relatorios'
+import { Funcionarios } from './Funcionarios'
+import { Configuracoes } from './Configuracoes'
 import { Falha } from './Falha'
 import './admin.css'
 
@@ -19,8 +21,8 @@ const MENU: { rota: string; nome: string; pronto?: boolean }[] = [
   { rota: 'recibos', nome: 'Recibos', pronto: true },
   { rota: 'fiados', nome: 'Fiados', pronto: true },
   { rota: 'relatorios', nome: 'Relatórios', pronto: true },
-  { rota: 'funcionarios', nome: 'Funcionários' },
-  { rota: 'configuracoes', nome: 'Configurações' },
+  { rota: 'funcionarios', nome: 'Funcionários', pronto: true },
+  { rota: 'configuracoes', nome: 'Configurações', pronto: true },
 ]
 
 export function Admin() {
@@ -89,6 +91,8 @@ export function Admin() {
           <Route path="clientes" element={<Clientes />} />
           <Route path="fiados" element={<Fiados />} />
           <Route path="relatorios" element={<Relatorios />} />
+          <Route path="funcionarios" element={<Funcionarios />} />
+          <Route path="configuracoes" element={<Configuracoes />} />
           <Route path="estoque" element={<Estoque onMudou={() => void contarBaixo()} />} />
           <Route path="*" element={<Navigate to="/admin/produtos" replace />} />
         </Routes>

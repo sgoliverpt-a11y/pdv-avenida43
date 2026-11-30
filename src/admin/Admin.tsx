@@ -1,14 +1,15 @@
 // Back office no PC: entra com a mesma conta da loja usada nos celulares.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigurado } from '../lib/supabase'
 import { Produtos } from './Produtos'
+import { Estoque } from './Estoque'
 import './admin.css'
 
 const MENU: { rota: string; nome: string; pronto?: boolean }[] = [
   { rota: 'produtos', nome: 'Produtos e fotos', pronto: true },
-  { rota: 'estoque', nome: 'Estoque' },
+  { rota: 'estoque', nome: 'Estoque', pronto: true },
   { rota: 'clientes', nome: 'Clientes' },
   { rota: 'recibos', nome: 'Recibos' },
   { rota: 'fiados', nome: 'Fiados' },
@@ -26,6 +27,14 @@ export function Admin() {
     return () => data.subscription.unsubscribe()
   }, [])
 
+  // Alerta de estoque baixo no menu (view estoque_baixo: saldo <= mínimo)
+  const [nBaixo, setNBaixo] = useState(0)
+  const contarBaixo = useCallback(async () => {
+    const { count } = await supabase.from('estoque_baixo').select('variante_id', { count: 'exact', head: true })
+    setNBaixo(count ?? 0)
+  }, [])
+  useEffect(() => { if (sessao) void contarBaixo() }, [sessao, contarBaixo])
+
   if (sessao === undefined) return <div className="adm-centro">Carregando…</div>
   if (!sessao) return <Login />
 
@@ -38,7 +47,7 @@ export function Admin() {
         </Link>
         <nav>
           {MENU.map((m) => m.pronto
-            ? <NavLink key={m.rota} to={m.rota}>{m.nome}</NavLink>
+            ? <NavLink key={m.rota} to={m.rota}>{m.nome}{m.rota === 'estoque' && nBaixo > 0 && <span className="selo-alerta" title="Itens com estoque baixo">{nBaixo}</span>}</NavLink>
             : <span key={m.rota} className="em-breve" title="Próxima etapa">{m.nome}<small>em breve</small></span>)}
         </nav>
         <div className="adm-conta">
@@ -50,6 +59,7 @@ export function Admin() {
         <Routes>
           <Route index element={<Navigate to="produtos" replace />} />
           <Route path="produtos" element={<Produtos />} />
+          <Route path="estoque" element={<Estoque onMudou={() => void contarBaixo()} />} />
           <Route path="*" element={<Navigate to="produtos" replace />} />
         </Routes>
       </main>

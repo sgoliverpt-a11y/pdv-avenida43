@@ -178,3 +178,6 @@ kbd { font: inherit; font-size: .8rem; padding: 1px 5px; border: 1px solid #ccc;
 .candidato { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #eee; }
 .adm-filtros .adm-check { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
 @media (max-width: 760px) { .busca-larga { width: 100%; } }
+.adm-falha { max-width: 520px; display: grid; gap: 10px; }
+.adm-falha h2, .adm-falha p { margin: 0; }
+.adm-falha pre { white-space: pre-wrap; background: #fdecea; color: #b3261e; padding: 10px; border-radius: 8px; font-size: .85rem; margin: 0; }

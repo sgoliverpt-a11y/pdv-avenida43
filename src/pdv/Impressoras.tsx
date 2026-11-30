@@ -8,7 +8,7 @@ import type { Config } from '../lib/tipos'
 import { bluetoothDisponivel, definirModoSeguro, prepararImpressora, desconectar, enviar, codigoImpressora, escolherImpressora, impressoraSalva, mensagemErro, modoSeguro, salvarImpressoraApk, type Funcao } from '../lib/impressora'
 import { nativa, noApk, NOME_MEIO, ordenarAparelhos, type AparelhoBluetooth } from '../lib/impressora-nativa'
 
-const LINK_APK = 'https://github.com/sgoliverpt-a11y/pdv-avenida43/releases/latest/download/pdv-avenida43.apk'
+const LINK_APK = 'https://pdv-avenida43.vercel.app/app/pdv-avenida43.apk'
 const NOMES: Record<Funcao, string> = { recibo: 'Recibo', separacao: 'Separação' }
 
 export function Impressoras({ onVoltar }: { onVoltar: () => void }) {

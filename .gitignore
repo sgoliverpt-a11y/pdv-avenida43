@@ -28,3 +28,4 @@ dist-ssr
 *.apk
 *.jks
 *.keystore
+!public/app/pdv-avenida43.apk

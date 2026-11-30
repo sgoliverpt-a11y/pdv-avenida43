@@ -13,7 +13,7 @@ import { Vendas } from './Vendas'
 import { Recibos } from './Recibos'
 import { Fiados } from './Fiados'
 import { Impressoras } from './Impressoras'
-import { aoMudarConexao, impressorasParaReconectar, reconectar, type Funcao } from '../lib/impressora'
+import { aoMudarConexao, impressorasParaReconectar, mensagemErro, reconectar, type Funcao } from '../lib/impressora'
 import { processarFila } from '../lib/fila'
 import './pdv.css'
 
@@ -64,7 +64,7 @@ export function Pdv() {
       setSemImpressora(faltam)
       if (!faltam.length) void processarFila()
     } catch (e) {
-      if ((e as Error).name !== 'NotFoundError') setErroImp((e as Error).message)
+      if ((e as Error).name !== 'NotFoundError') setErroImp(mensagemErro(e))
       else setErroImp('Impressora não encontrada. Ela está ligada?')
     }
   }

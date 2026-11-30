@@ -21,6 +21,9 @@ const canais = new Map<Funcao, BluetoothRemoteGATTCharacteristic>()
 const chaveId = (f: Funcao) => `impressora_${f}`
 export const bluetoothDisponivel = () => typeof navigator !== 'undefined' && !!navigator.bluetooth
 
+/** Código curto para diferenciar impressoras com o mesmo nome Bluetooth */
+export const codigoImpressora = (id: string) => id.replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase()
+
 export function impressoraSalva(f: Funcao): { id: string; nome: string } | null {
   try { return JSON.parse(localStorage.getItem(chaveId(f)) || 'null') } catch { return null }
 }
@@ -48,7 +51,9 @@ async function recuperar(f: Funcao): Promise<BluetoothDevice | null> {
   if (!salva || !navigator.bluetooth?.getDevices) return null
   let lista: BluetoothDevice[] = []
   try { lista = await navigator.bluetooth.getDevices() } catch { return null }
-  const d = lista.find((x) => x.id === salva.id) ?? lista.find((x) => !!x.name && x.name === salva.nome) ?? null
+  // pelo id; pelo nome só se nenhuma outra tiver o mesmo nome (as Kapbom podem vir todas como "KA-1445")
+  const mesmoNome = lista.filter((x) => !!x.name && x.name === salva.nome)
+  const d = lista.find((x) => x.id === salva.id) ?? (mesmoNome.length === 1 ? mesmoNome[0] : null)
   if (d) aparelhos.set(f, d)
   return d
 }
@@ -106,26 +111,71 @@ async function conectar(f: Funcao): Promise<BluetoothRemoteGATTCharacteristic> {
 /** Conecta já (chamar logo no toque, antes de outras esperas) */
 export async function prepararImpressora(f: Funcao) { await conectar(f) }
 
-/** Desconecta para liberar a impressora para os outros celulares */
-export function desconectar(f: Funcao) {
-  const d = aparelhos.get(f)
-  canais.delete(f)
-  if (d?.gatt?.connected) d.gatt.disconnect()
+// Um envio por vez neste celular. Sem isso, a fila automática podia soltar a impressora
+// (desconectar) no meio de um teste ou de outro recibo, principalmente quando Recibo e
+// Separação são a mesma impressora, e aparecia "GATT Server is disconnected".
+let vez: Promise<unknown> = Promise.resolve()
+function naVez<T>(fn: () => Promise<T>): Promise<T> {
+  const r = vez.then(fn, fn)
+  vez = r.catch(() => undefined)
+  return r
 }
 
-export async function enviar(f: Funcao, bytes: Uint8Array) {
-  const car = await conectar(f)
-  let tam = modoSeguro() ? PACOTE_SEGURO : PACOTE
-  for (let i = 0; i < bytes.length;) {
-    const parte = bytes.slice(i, i + tam)
-    try {
-      await car.writeValueWithResponse(parte)
-      i += parte.length
-    } catch (e) {
-      // pacote grande demais para esta conexão: tenta menor
-      if (tam > PACOTE_SEGURO) { tam = PACOTE_SEGURO; continue }
-      if (tam > 20) { tam = 20; continue }
-      throw e
+/** Desconecta para liberar a impressora para os outros celulares (depois dos envios em andamento) */
+export function desconectar(f: Funcao) {
+  return naVez(async () => {
+    const d = aparelhos.get(f)
+    canais.delete(f)
+    if (d?.gatt?.connected) d.gatt.disconnect()
+  })
+}
+
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const caiu = (e: unknown) => /disconnected|not connected|connection|GATT operation failed|NetworkError/i.test(String((e as Error)?.message ?? e))
+
+/** Mensagem em português para mostrar na tela */
+export function mensagemErro(e: unknown) {
+  const m = String((e as Error)?.message ?? e)
+  if (/[áéíóúãõç]|Toque|Impressora/.test(m)) return m // já é nossa
+  if (caiu(e)) return 'A impressora desconectou. Veja se está ligada e perto do celular e tente de novo.'
+  if (/NotFoundError|cancel/i.test(m)) return 'Nenhuma impressora escolhida.'
+  return 'Não consegui imprimir. Veja se a impressora está ligada e tente de novo.'
+}
+
+export function enviar(f: Funcao, bytes: Uint8Array) {
+  return naVez(async () => {
+    let car = await conectarComTentativas(f)
+    let tam = modoSeguro() ? PACOTE_SEGURO : PACOTE
+    let quedas = 0
+    for (let i = 0; i < bytes.length;) {
+      const parte = bytes.slice(i, i + tam)
+      try {
+        await car.writeValueWithResponse(parte)
+        i += parte.length
+      } catch (e) {
+        if (caiu(e) || !car.service.device.gatt?.connected) {
+          // a conexão caiu no meio: reconecta e continua do mesmo ponto
+          if (++quedas > 3) throw e
+          canais.delete(f)
+          await espera(400 * quedas)
+          car = await conectarComTentativas(f)
+          continue
+        }
+        // pacote grande demais para esta conexão: tenta menor
+        if (tam > PACOTE_SEGURO) { tam = PACOTE_SEGURO; continue }
+        if (tam > 20) { tam = 20; continue }
+        throw e
+      }
+    }
+  })
+}
+
+async function conectarComTentativas(f: Funcao) {
+  for (let t = 1; ; t++) {
+    try { return await conectar(f) } catch (e) {
+      if (t >= 3 || !caiu(e)) throw e
+      canais.delete(f)
+      await espera(500 * t)
     }
   }
 }

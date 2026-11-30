@@ -71,14 +71,14 @@ export async function bytesSeparacao(v: Venda, nomePdv: string, cfg: Config) {
 export function papelSeparacao(v: Venda, nomePdv: string, cfg: Config) {
   const p = new Papel()
   const num = numeroVenda(v.dispositivo_id, v.numero_local)
-  p.texto('#' + num, { alinhar: 'centro', tam: 50 })
-  p.texto(v.cliente_nome || 'Balcão', { alinhar: 'centro', tam: 40 })
-  p.espaco(4).texto(`${data(v.criada_em)} ${hora(v.criada_em)}`, { negrito: false, tam: 24 })
-    .texto(`${cfg.loja.nome}, ${nomePdv}`, { negrito: false, tam: 24 })
-    .tracejado().texto(cfg.loja.retirada || 'Retirar na Loja', { alinhar: 'centro', tam: 32 }).tracejado()
+  p.texto('#' + num, { alinhar: 'centro', tam: 60 })
+  p.texto(v.cliente_nome || 'Balcão', { alinhar: 'centro', tam: 48 })
+  p.espaco(4).texto(`${data(v.criada_em)} ${hora(v.criada_em)}`, { negrito: false, tam: 28 })
+    .texto(`${cfg.loja.nome}, ${nomePdv}`, { negrito: false, tam: 28 })
+    .tracejado().texto(cfg.loja.retirada || 'Retirar na Loja', { alinhar: 'centro', tam: 38 }).tracejado()
   for (const it of v.itens) {
     const peso = it.vendido_por === 'peso'
-    p.texto(`${quant(it.quantidade, peso)} x ${it.descricao}`, { tam: 38 }).espaco(14)
+    p.texto(`${quant(it.quantidade, peso)} x ${it.descricao}`, { tam: 46 }).espaco(16)
   }
   p.tracejado()
   return p

@@ -51,7 +51,7 @@ export async function processarFila() {
         if (navigator.onLine) await processarServidor(funcao, disp ?? null)
         await processarLocal(funcao)
       } finally {
-        desconectar(funcao)
+        await desconectar(funcao)
       }
     }
     if (navigator.onLine) await atualizarStatus()

@@ -1,9 +1,16 @@
 // Conexão Bluetooth (BLE) com as Kapbom 58 mm, validada no teste de 27/11/2026:
-// serviço 49535343-fe7d-..., característica 49535343-8841-..., escrita COM confirmação, pacotes de 100 bytes.
+// serviço 49535343-fe7d-..., característica 49535343-8841-....
+// Os recibos são imagem (~20 a 50 KB). Para sair rápido, os pacotes vão sem esperar confirmação
+// e só um a cada CONFIRMA espera, para a impressora não transbordar. O modo seguro volta ao envio antigo.
 
 export const SERVICO = '49535343-fe7d-4ae5-8fa9-9fafd205e455'
 export const CARACTERISTICA = '49535343-8841-43f4-a8d4-ecbe34729bb3'
-const PACOTE = 100
+const PACOTE = 180
+const PACOTE_SEGURO = 100
+const CONFIRMA = 8
+
+export const modoSeguro = () => { try { return localStorage.getItem('impressao_segura') === '1' } catch { return false } }
+export const definirModoSeguro = (v: boolean) => { try { localStorage.setItem('impressao_segura', v ? '1' : '0') } catch { /* sem armazenamento */ } }
 
 export type Funcao = 'recibo' | 'separacao'
 
@@ -68,13 +75,20 @@ export function desconectar(f: Funcao) {
 
 export async function enviar(f: Funcao, bytes: Uint8Array) {
   const car = await conectar(f)
-  let tam = PACOTE
-  for (let i = 0; i < bytes.length; i += tam) {
+  const seguro = modoSeguro() || !car.properties.writeWithoutResponse
+  let tam = seguro ? PACOTE_SEGURO : PACOTE
+  let semConfirmar = !seguro
+  for (let i = 0, n = 0; i < bytes.length; n++) {
     const parte = bytes.slice(i, i + tam)
     try {
-      await car.writeValueWithResponse(parte)
+      if (semConfirmar && n % CONFIRMA !== CONFIRMA - 1) await car.writeValueWithoutResponse(parte)
+      else await car.writeValueWithResponse(parte)
+      i += parte.length
     } catch (e) {
-      if (tam > 20) { tam = 20; i -= 20; continue } // volta para pacotes menores
+      // pacote grande demais para esta conexão: tenta menor, e por fim o envio antigo com confirmação
+      if (tam > PACOTE_SEGURO) { tam = PACOTE_SEGURO; continue }
+      if (semConfirmar) { semConfirmar = false; continue }
+      if (tam > 20) { tam = 20; continue }
       throw e
     }
   }

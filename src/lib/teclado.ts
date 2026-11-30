@@ -1,9 +1,7 @@
 // Regras de digitação do teclado numérico do PDV (Teclado.tsx)
-import { lerNumero } from './util'
+import { brl, lerNumero } from './util'
 
 export type Tecla = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | ',' | 'apagar'
-
-const virgula2 = (v: number) => v.toFixed(2).replace('.', ',')
 
 /** Quantidade ou peso: digita com vírgula, até `casas` casas decimais.
  *  `substituir` = primeira tecla depois de escolher o campo apaga o que havia. */
@@ -17,11 +15,16 @@ export function teclarQuantidade(atual: string, t: Tecla, substituir: boolean, c
   return s === '0' ? t : s + t
 }
 
-/** Valor em R$: cada dígito entra pela direita, como na maquininha. */
+/** Valor em R$: 12 vale R$ 12,00; os centavos só entram depois da vírgula (12,5 = R$ 12,50). */
 export function teclarValor(atual: string, t: Tecla, substituir: boolean): string {
-  let c = substituir ? 0 : Math.round((lerNumero(atual) ?? 0) * 100)
-  if (t === 'apagar') c = Math.floor(c / 10)
-  else if (t === ',') return atual
-  else if (c < 10_000_000) c = c * 10 + Number(t)
-  return c ? virgula2(c / 100) : ''
+  return teclarQuantidade(atual, t, substituir, 2)
 }
+
+/** Texto do mostrador de valor: inteiro aparece como R$ 12,00; com vírgula, mostra o que foi digitado (R$ 12,5). */
+export function mostrarValor(s: string, padrao = 0): string {
+  if (s.includes(',')) return 'R$ ' + s
+  return brl(lerNumero(s) ?? padrao)
+}
+
+/** Valor já existente (do cadastro, do saldo) no formato do teclado: 4.5 → "4,50" */
+export const valorTeclado = (v: number) => v.toFixed(2).replace('.', ',')

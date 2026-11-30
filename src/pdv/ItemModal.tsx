@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import type { ItemCarrinho, Produto, Variante } from '../lib/tipos'
 import { arred2, brl, lerNumero } from '../lib/util'
-import { teclarQuantidade, teclarValor, type Tecla } from '../lib/teclado'
+import { mostrarValor, teclarQuantidade, teclarValor, valorTeclado, type Tecla } from '../lib/teclado'
 import { Mostrador, Teclado } from './Teclado'
 
 const nomeVariante = (v: Variante) => [v.opcao1_valor, v.opcao2_valor, v.opcao3_valor].filter(Boolean).join(' / ')
@@ -17,7 +17,7 @@ export function ItemModal({ produto, variantes, editando, onAdicionar, onFechar 
   const inicial = editando ? variantes.find((v) => v.id === editando.variante_id) : variantes.length === 1 ? variantes[0] : undefined
   const [variante, setVariante] = useState<Variante | undefined>(inicial)
   const [quantidade, setQuantidade] = useState(editando ? String(editando.quantidade).replace('.', ',') : '')
-  const [preco, setPreco] = useState(editando ? String(editando.preco_unitario).replace('.', ',') : inicial?.preco != null ? String(inicial.preco).replace('.', ',') : '')
+  const [preco, setPreco] = useState(editando ? valorTeclado(editando.preco_unitario) : inicial?.preco != null ? valorTeclado(inicial.preco) : '')
 
   // Campo que o teclado está preenchendo; a primeira tecla depois de escolher o campo substitui o valor
   const [campo, setCampo] = useState<'qtd' | 'preco'>('qtd')
@@ -31,7 +31,7 @@ export function ItemModal({ produto, variantes, editando, onAdicionar, onFechar 
 
   function escolher(v: Variante) {
     setVariante(v)
-    setPreco(v.preco != null ? String(v.preco).replace('.', ',') : '')
+    setPreco(v.preco != null ? valorTeclado(v.preco) : '')
     if (v.vendido_por === 'unidade' && !quantidade) setQuantidade('1')
     setCampo('qtd'); setSubstituir(true)
   }
@@ -84,9 +84,9 @@ export function ItemModal({ produto, variantes, editando, onAdicionar, onFechar 
               <Mostrador rotulo={porPeso ? 'Peso (kg)' : 'Quantidade'} ativo={campo === 'qtd'} onClick={() => escolherCampo('qtd')}
                 vazio={!quantidade} texto={quantidade || (porPeso ? '0,000' : '0')} />
               <Mostrador rotulo={'Preço ' + (porPeso ? 'do kg' : 'unitário')} ativo={campo === 'preco'} onClick={() => escolherCampo('preco')}
-                vazio={!preco} texto={brl(p ?? 0)} />
+                vazio={!preco} texto={mostrarValor(preco)} />
             </div>
-            <Teclado onTecla={teclar} virgula={campo === 'qtd'} onOk={ok} />
+            <Teclado onTecla={teclar} onOk={ok} />
             <button className="botao grande" disabled={!valido && !falta} onClick={ok}>
               {valido ? `${editando ? 'Salvar' : 'Adicionar'} · ${brl(total)}` : falta ? 'Preço ›' : editando ? 'Salvar' : 'Adicionar'}
             </button>

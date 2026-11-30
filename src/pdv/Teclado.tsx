@@ -1,6 +1,6 @@
 // Teclado numérico na tela, no jeito do Loyverse: não abre o teclado do Android
 // e deixa a tela livre. Serve para peso/quantidade (com vírgula) e para valores em R$
-// (digitação por centavos: 4, 5, 0 → R$ 4,50).
+// (12 = R$ 12,00; centavos depois da vírgula).
 import { useEffect, useRef } from 'react'
 import type { Tecla } from '../lib/teclado'
 

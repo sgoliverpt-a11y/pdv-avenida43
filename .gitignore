@@ -23,3 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# APK assinado e chave ficam fora do repositório
+*.apk
+*.jks
+*.keystore

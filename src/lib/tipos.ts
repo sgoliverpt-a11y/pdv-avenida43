@@ -80,6 +80,7 @@ export interface VendaLocal extends Venda {
 export interface Config {
   loja: { nome: string; subtitulo: string; whatsapp: string; retirada: string }
   recibo: { rodape: string; imprimir_separacao: boolean }
+  logo_recibo?: { imagem: string | null } // PNG em data URL enviado pelo back office; sem ele usa /logo-recibo.png
 }
 
 /** Carrinho guardado para continuar depois (tickets em aberto do Loyverse) */

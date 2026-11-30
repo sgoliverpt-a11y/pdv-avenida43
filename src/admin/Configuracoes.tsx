@@ -83,6 +83,7 @@ function LojaRecibo({ onAviso }: { onAviso: (m: string) => void }) {
         <label className="adm-check largo"><input type="checkbox" checked={recibo.imprimir_separacao} onChange={(e) => setRecibo({ ...recibo, imprimir_separacao: e.target.checked })} /> Imprimir a separação junto com o recibo em toda venda</label>
         {erro && <p className="adm-erro largo">{erro}</p>}
         <div className="largo"><button className="adm-botao" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button></div>
+        <LogoRecibo onAviso={onAviso} />
         <p className="suave pequeno largo">A impressora não imprime acentos; eles são tirados na hora de imprimir, como na prévia.</p>
       </form>
       <div>
@@ -275,4 +276,70 @@ function Celulares({ onAviso }: { onAviso: (m: string) => void }) {
     </form>
     {erro && <p className="adm-erro">{erro}</p>}
   </>
+}
+
+// Logo do topo do recibo: o PC reduz para 384 px (largura da Kapbom 58 mm), em tons de cinza,
+// e guarda em configuracoes.logo_recibo. A prévia mostra como sai na térmica (preto e branco).
+function LogoRecibo({ onAviso }: { onAviso: (m: string) => void }) {
+  const [imagem, setImagem] = useState<string | null>(null)
+  const [previa, setPrevia] = useState('')
+  const [erro, setErro] = useState('')
+  useEffect(() => {
+    void supabase.from('configuracoes').select('valor').eq('chave', 'logo_recibo').maybeSingle()
+      .then(({ data }) => setImagem((data?.valor as { imagem?: string } | null)?.imagem ?? null))
+  }, [])
+  const atual = imagem || '/logo-recibo.png'
+  useEffect(() => { void termica(atual).then(setPrevia).catch(() => setPrevia('')) }, [atual])
+
+  async function escolher(arquivo: File | undefined) {
+    if (!arquivo) return
+    setErro('')
+    try {
+      const url = URL.createObjectURL(arquivo)
+      const img = new Image(); img.src = url; await img.decode()
+      const larg = Math.min(384, img.width), alt = Math.round(img.height * (larg / img.width))
+      const c = document.createElement('canvas'); c.width = larg; c.height = alt
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, larg, alt); ctx.drawImage(img, 0, 0, larg, alt)
+      URL.revokeObjectURL(url)
+      await salvar(c.toDataURL('image/png'))
+    } catch (e) { setErro('Não consegui ler a imagem: ' + (e as Error).message) }
+  }
+
+  async function salvar(nova: string | null) {
+    const { error } = await supabase.from('configuracoes').upsert({ chave: 'logo_recibo', valor: { imagem: nova } })
+    if (error) { setErro(error.message); return }
+    setImagem(nova)
+    onAviso(nova ? 'Logo do recibo trocado.' : 'Voltou para o logo padrão.')
+  }
+
+  return (
+    <div className="largo logo-recibo">
+      <span>Logo no topo do recibo</span>
+      <div className="logo-recibo-linha">
+        {previa && <img src={previa} alt="Como o logo sai na impressora" width={140} />}
+        <div>
+          <label className="adm-botao secundario">Trocar logo<input type="file" accept="image/*" hidden onChange={(e) => void escolher(e.target.files?.[0])} /></label>
+          {imagem && <button type="button" className="adm-link" onClick={() => void salvar(null)}>Voltar ao logo padrão</button>}
+          <p className="suave pequeno">A prévia mostra como sai na térmica: só preto e branco. Logos com fundo branco e traço escuro saem melhor.</p>
+        </div>
+      </div>
+      {erro && <p className="adm-erro">{erro}</p>}
+    </div>
+  )
+}
+
+/** Simula a impressão térmica (1 bit, pontilhado) para a prévia */
+async function termica(fonte: string) {
+  const { imagemParaBits } = await import('../lib/escpos')
+  const { bits, larguraBytes, altura } = await imagemParaBits(fonte, 200)
+  const c = document.createElement('canvas'); c.width = larguraBytes * 8; c.height = altura
+  const ctx = c.getContext('2d')!
+  const d = ctx.createImageData(c.width, altura)
+  for (let i = 0; i < c.width * altura; i++) {
+    const preto = bits[(i / c.width | 0) * larguraBytes + ((i % c.width) >> 3)] & (0x80 >> (i % 8))
+    d.data.set(preto ? [0, 0, 0, 255] : [255, 255, 255, 255], i * 4)
+  }
+  ctx.putImageData(d, 0, 0)
+  return c.toDataURL()
 }

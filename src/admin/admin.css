@@ -211,3 +211,8 @@ td .linha-form { align-items: center; }
 .config-recibo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: start; }
 .previa-recibo { margin: 6px 0 0; padding: 16px 14px; width: calc(32ch + 28px); background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .15); font: 13px/1.35 ui-monospace, 'Courier New', monospace; white-space: pre; overflow: hidden; }
 @media (max-width: 900px) { .config-recibo { grid-template-columns: 1fr; } }
+.logo-recibo { display: grid; gap: 8px; }
+.logo-recibo-linha { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.logo-recibo-linha img { border: 1px solid #e4e4e0; border-radius: 6px; background: #fff; padding: 6px; image-rendering: pixelated; }
+.logo-recibo-linha > div { display: grid; gap: 6px; justify-items: start; max-width: 320px; }
+.logo-recibo label.adm-botao { display: inline-block; cursor: pointer; }

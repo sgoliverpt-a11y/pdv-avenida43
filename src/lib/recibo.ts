@@ -8,12 +8,18 @@ const quant = (v: number, peso: boolean) => (peso ? v.toFixed(3) : String(+v.toF
 export const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })
 export const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
-let logoCache: Awaited<ReturnType<typeof imagemParaBits>> | null = null
-export async function logo() {
-  if (!logoCache) {
-    try { logoCache = await imagemParaBits('/logo-recibo.png', 200) } catch { logoCache = null }
+// Logo do topo do recibo: o enviado no back office (Configurações) ou o padrão da loja
+const logoCache = new Map<string, Awaited<ReturnType<typeof imagemParaBits>>>()
+export async function logo(cfg?: Config | null) {
+  const fonte = cfg?.logo_recibo?.imagem || '/logo-recibo.png'
+  if (!logoCache.has(fonte)) {
+    try { logoCache.set(fonte, await imagemParaBits(fonte, 200)) } catch (e) {
+      console.warn('Logo do recibo não carregou', e)
+      if (fonte !== '/logo-recibo.png') return logo(null)
+      return null
+    }
   }
-  return logoCache
+  return logoCache.get(fonte)!
 }
 
 export async function bytesRecibo(v: Venda, cfg: Config, nomePdv: string, opts: { segundaVia?: boolean } = {}) {
@@ -21,7 +27,7 @@ export async function bytesRecibo(v: Venda, cfg: Config, nomePdv: string, opts: 
   const num = numeroVenda(v.dispositivo_id, v.numero_local)
   const nomePedido = v.cliente_nome || 'Balcao'
   e.centro()
-  const l = await logo()
+  const l = await logo(cfg)
   if (l) e.imagem(l.bits, l.larguraBytes, l.altura).ln()
   e.negrito(true).ln(cfg.loja.nome).negrito(false)
   if (cfg.loja.subtitulo) e.quebra(cfg.loja.subtitulo)

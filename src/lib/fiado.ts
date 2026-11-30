@@ -100,7 +100,7 @@ export async function imprimirExtrato(x: Extrato) {
   const cfg = await lerParametro<Config>('config')
   if (!cfg) return
   const e = new Esc().centro()
-  const l = await logo()
+  const l = await logo(cfg)
   if (l) e.imagem(l.bits, l.larguraBytes, l.altura).ln()
   e.negrito(true).ln(cfg.loja.nome).negrito(false)
     .ln().negrito(true).tam(1, 2).ln('EXTRATO FIADO').tam(1, 1).negrito(false).esq()

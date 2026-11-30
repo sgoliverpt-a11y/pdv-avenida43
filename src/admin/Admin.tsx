@@ -1,17 +1,19 @@
 // Back office no PC: entra com a mesma conta da loja usada nos celulares.
 import { useCallback, useEffect, useState } from 'react'
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigurado } from '../lib/supabase'
 import { Produtos } from './Produtos'
 import { Estoque } from './Estoque'
+import { Recibos } from './Recibos'
+import { Clientes } from './Clientes'
 import './admin.css'
 
 const MENU: { rota: string; nome: string; pronto?: boolean }[] = [
   { rota: 'produtos', nome: 'Produtos e fotos', pronto: true },
   { rota: 'estoque', nome: 'Estoque', pronto: true },
-  { rota: 'clientes', nome: 'Clientes' },
-  { rota: 'recibos', nome: 'Recibos' },
+  { rota: 'clientes', nome: 'Clientes', pronto: true },
+  { rota: 'recibos', nome: 'Recibos', pronto: true },
   { rota: 'fiados', nome: 'Fiados' },
   { rota: 'relatorios', nome: 'Relatórios' },
   { rota: 'funcionarios', nome: 'Funcionários' },
@@ -20,6 +22,7 @@ const MENU: { rota: string; nome: string; pronto?: boolean }[] = [
 
 export function Admin() {
   const [sessao, setSessao] = useState<Session | null | undefined>(undefined)
+  const navegar = useNavigate()
 
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => setSessao(data.session))
@@ -59,6 +62,8 @@ export function Admin() {
         <Routes>
           <Route index element={<Navigate to="produtos" replace />} />
           <Route path="produtos" element={<Produtos />} />
+          <Route path="recibos" element={<Recibos onAbrirCliente={(id) => navegar(`/admin/clientes?abrir=${id}`)} />} />
+          <Route path="clientes" element={<Clientes />} />
           <Route path="estoque" element={<Estoque onMudou={() => void contarBaixo()} />} />
           <Route path="*" element={<Navigate to="produtos" replace />} />
         </Routes>

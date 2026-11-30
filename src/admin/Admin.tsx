@@ -70,7 +70,7 @@ export function Admin() {
         </Link>
         <nav>
           {MENU.map((m) => m.pronto
-            ? <NavLink key={m.rota} to={m.rota}>{m.nome}{m.rota === 'estoque' && nBaixo > 0 && <span className="selo-alerta" title="Itens com estoque baixo">{nBaixo}</span>}</NavLink>
+            ? <NavLink key={m.rota} to={`/admin/${m.rota}`}>{m.nome}{m.rota === 'estoque' && nBaixo > 0 && <span className="selo-alerta" title="Itens com estoque baixo">{nBaixo}</span>}</NavLink>
             : <span key={m.rota} className="em-breve" title="Próxima etapa">{m.nome}<small>em breve</small></span>)}
         </nav>
         <div className="adm-conta">
@@ -81,12 +81,12 @@ export function Admin() {
       <main className="adm-conteudo">
         <Falha>
         <Routes>
-          <Route index element={<Navigate to="produtos" replace />} />
+          <Route index element={<Navigate to="/admin/produtos" replace />} />
           <Route path="produtos" element={<Produtos />} />
           <Route path="recibos" element={<Recibos onAbrirCliente={(id) => navegar(`/admin/clientes?abrir=${id}`)} />} />
           <Route path="clientes" element={<Clientes />} />
           <Route path="estoque" element={<Estoque onMudou={() => void contarBaixo()} />} />
-          <Route path="*" element={<Navigate to="produtos" replace />} />
+          <Route path="*" element={<Navigate to="/admin/produtos" replace />} />
         </Routes>
         </Falha>
       </main>

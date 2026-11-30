@@ -2,6 +2,7 @@
 import { supabase } from '../lib/supabase'
 import type { VendidoPor } from '../lib/tipos'
 import { semAcento } from '../lib/util'
+import { todasAsPaginas } from './paginar'
 
 export interface ReciboResumo {
   id: string
@@ -45,7 +46,7 @@ function lerNumeroVenda(t: string): { disp?: number; local?: number; numero?: nu
 }
 
 export async function buscarRecibos(f: FiltroRecibos): Promise<ReciboResumo[]> {
-  let q = supabase.from('vendas').select(CAMPOS).order('criada_em', { ascending: false }).limit(f.limite ?? 2000)
+  let q = supabase.from('vendas').select(CAMPOS).order('criada_em', { ascending: false }).limit(f.limite ?? 1000)
   const termo = f.busca.trim()
   const num = lerNumeroVenda(termo)
   if (f.clienteId) q = q.eq('cliente_id', f.clienteId)
@@ -96,9 +97,11 @@ export interface ClienteAdm {
 
 export async function carregarClientes(): Promise<ClienteAdm[]> {
   const [c, v, f] = await Promise.all([
-    supabase.from('clientes').select('id, nome, telefone, observacao, criado_em').order('nome').limit(10000),
-    supabase.from('vendas').select('cliente_id, total, criada_em').not('cliente_id', 'is', null)
-      .eq('status', 'concluida').eq('tipo', 'venda').limit(50000),
+    todasAsPaginas((de, ate) => supabase.from('clientes').select('id, nome, telefone, observacao, criado_em').order('nome').order('id').range(de, ate))
+      .then((data) => ({ data, error: null }), (e: Error) => ({ data: null, error: { message: e.message } })),
+    todasAsPaginas((de, ate) => supabase.from('vendas').select('cliente_id, total, criada_em').not('cliente_id', 'is', null)
+      .eq('status', 'concluida').eq('tipo', 'venda').order('id').range(de, ate))
+      .then((data) => ({ data, error: null }), (e: Error) => ({ data: null, error: { message: e.message } })),
     supabase.from('fiado_saldos').select('cliente_id, saldo'),
   ])
   const e = [c, v].find((r) => r.error)?.error

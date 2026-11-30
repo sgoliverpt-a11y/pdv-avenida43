@@ -21,6 +21,9 @@ const canais = new Map<Funcao, BluetoothRemoteGATTCharacteristic>()
 const chaveId = (f: Funcao) => `impressora_${f}`
 export const bluetoothDisponivel = () => typeof navigator !== 'undefined' && !!navigator.bluetooth
 
+/** Código curto para diferenciar impressoras com o mesmo nome Bluetooth */
+export const codigoImpressora = (id: string) => id.replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase()
+
 export function impressoraSalva(f: Funcao): { id: string; nome: string } | null {
   try { return JSON.parse(localStorage.getItem(chaveId(f)) || 'null') } catch { return null }
 }
@@ -48,7 +51,9 @@ async function recuperar(f: Funcao): Promise<BluetoothDevice | null> {
   if (!salva || !navigator.bluetooth?.getDevices) return null
   let lista: BluetoothDevice[] = []
   try { lista = await navigator.bluetooth.getDevices() } catch { return null }
-  const d = lista.find((x) => x.id === salva.id) ?? lista.find((x) => !!x.name && x.name === salva.nome) ?? null
+  // pelo id; pelo nome só se nenhuma outra tiver o mesmo nome (as Kapbom podem vir todas como "KA-1445")
+  const mesmoNome = lista.filter((x) => !!x.name && x.name === salva.nome)
+  const d = lista.find((x) => x.id === salva.id) ?? (mesmoNome.length === 1 ? mesmoNome[0] : null)
   if (d) aparelhos.set(f, d)
   return d
 }

@@ -5,7 +5,7 @@ import { Esc } from '../lib/escpos'
 import { lerParametro } from '../lib/db-local'
 import { logo } from '../lib/recibo'
 import type { Config } from '../lib/tipos'
-import { bluetoothDisponivel, definirModoSeguro, prepararImpressora, desconectar, enviar, escolherImpressora, impressoraSalva, mensagemErro, modoSeguro, type Funcao } from '../lib/impressora'
+import { bluetoothDisponivel, definirModoSeguro, prepararImpressora, desconectar, enviar, codigoImpressora, escolherImpressora, impressoraSalva, mensagemErro, modoSeguro, type Funcao } from '../lib/impressora'
 
 const NOMES: Record<Funcao, string> = { recibo: 'Recibo', separacao: 'Separação' }
 
@@ -39,7 +39,7 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
       const l = f === 'recibo' ? await logo(await lerParametro<Config>('config')) : null
       if (l) e.imagem(l.bits, l.larguraBytes, l.altura).ln()
       const b = e.negrito(true).ln('TESTE ' + NOMES[f].toUpperCase()).negrito(false)
-        .ln('PDV Avenida 43').ln(new Date().toLocaleString('pt-BR')).avanca(3).corte().bytes()
+        .ln('PDV Avenida 43').ln('Codigo ' + codigoImpressora(impressoraSalva(f)?.id ?? '')).ln(new Date().toLocaleString('pt-BR')).avanca(3).corte().bytes()
       const t0 = performance.now()
       await enviar(f, b)
       setMsg(`Teste enviado em ${((performance.now() - t0) / 1000).toFixed(1)} s.`)
@@ -61,13 +61,16 @@ export function Impressoras({ onVoltar }: { onVoltar: () => void }) {
         {(['recibo', 'separacao'] as Funcao[]).map((f) => (
           <section key={f} className="cartao">
             <h3>{NOMES[f]}</h3>
-            <p className="suave">{salvas[f] ? salvas[f]!.nome : 'Nenhuma neste celular'}</p>
+            <p className="suave">{salvas[f] ? `${salvas[f]!.nome} · código ${codigoImpressora(salvas[f]!.id)}` : 'Nenhuma neste celular'}</p>
             <div className="grade-botoes dupla">
               <button className="botao secundario" onClick={() => escolher(f)}>{salvas[f] ? 'Trocar' : 'Escolher'}</button>
               <button className="botao" disabled={!salvas[f]} onClick={() => testar(f)}>Teste</button>
             </div>
           </section>
         ))}
+        {salvas.recibo && salvas.separacao && salvas.recibo.id === salvas.separacao.id && (
+          <p className="aviso">Recibo e Separação estão na mesma impressora. Se forem duas, toque em Trocar e escolha a outra (o código muda).</p>
+        )}
         {msg && <p className="aviso">{msg}</p>}
         <section className="cartao">
           <h3>Fila de impressão</h3>

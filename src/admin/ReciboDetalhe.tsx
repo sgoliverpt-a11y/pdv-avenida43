@@ -1,7 +1,8 @@
-// Painel de um recibo: itens, pagamentos e cancelamento (devolve o estoque).
+// Painel de um recibo: itens, pagamentos, envio pelo WhatsApp e cancelamento (devolve o estoque).
 import { Fragment, useEffect, useState } from 'react'
 import { brl, dataHora, numeroVenda, qtd } from '../lib/util'
 import { cancelarVenda, itensRecibo, type ReciboItem, type ReciboResumo } from './vendas'
+import { EnviarWhatsapp } from './EnviarWhatsapp'
 
 export function ReciboDetalhe({ recibo: r, onFechar, onMudou, onCliente }: {
   recibo: ReciboResumo; onFechar: () => void; onMudou: (msg: string) => void; onCliente?: (id: string) => void
@@ -67,6 +68,8 @@ export function ReciboDetalhe({ recibo: r, onFechar, onMudou, onCliente }: {
           </dl>
           {r.observacao && <p className="suave">Obs.: {r.observacao}</p>}
           {erro && <p className="adm-erro">{erro}</p>}
+
+          {itens && !cancelando && <EnviarWhatsapp recibo={r} itens={itens} />}
 
           {r.status === 'concluida' && r.tipo === 'venda' && (
             cancelando ? (

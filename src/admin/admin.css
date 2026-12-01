@@ -216,3 +216,8 @@ td .linha-form { align-items: center; }
 .logo-recibo-linha img { border: 1px solid #e4e4e0; border-radius: 6px; background: #fff; padding: 6px; image-rendering: pixelated; }
 .logo-recibo-linha > div { display: grid; gap: 6px; justify-items: start; max-width: 320px; }
 .logo-recibo label.adm-botao { display: inline-block; cursor: pointer; }
+
+/* Enviar recibo pelo WhatsApp */
+.whats-form { margin: 14px 0; }
+.adm-botao.whats { background: #1f9d55; border-color: #1f9d55; color: #fff; }
+.adm-botao.whats:hover:not(:disabled) { background: #188146; }

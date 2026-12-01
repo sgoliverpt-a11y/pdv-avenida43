@@ -10,6 +10,7 @@ import { ClienteModal } from './ClienteModal'
 import { Cobrar } from './Cobrar'
 import { SalvarTicket, TicketsAbertos } from './TicketsAbertos'
 import { acrescentarItens, apagarTicket, listarTickets, salvarTicket, sincronizarTickets } from '../lib/tickets'
+import { imprimirSeparacaoTicket } from '../lib/venda'
 
 interface Estado { itens: ItemCarrinho[]; cliente: Cliente | null; ticket?: { id: string; nome: string } }
 const CHAVE = 'carrinho'
@@ -72,9 +73,14 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
   const limpar = () => { setEstado({ itens: [], cliente: null }); setTela('grade') }
 
   async function guardar(nome: string) {
-    await salvarTicket({ id: estado.ticket?.id ?? novoId(), nome, cliente: estado.cliente, itens: estado.itens,
+    const id = estado.ticket?.id ?? novoId()
+    const novos = estado.itens.filter((i) => !i.separado)
+    await salvarTicket({ id, nome, cliente: estado.cliente, itens: estado.itens.map((i) => ({ ...i, separado: true as const })),
       total: arred2(total), funcionario_nome: funcionario.nome })
     limpar()
+    // Separação dos itens novos, sem recibo. Se a impressora falhar, o ticket já está salvo.
+    imprimirSeparacaoTicket({ id, nome, cliente_nome: estado.cliente?.nome ?? null, acrescimo: novos.length < estado.itens.length }, novos)
+      .catch((e) => console.warn('Separação do ticket não foi para a fila', e))
   }
 
   /** Tira os itens marcados deste ticket e manda para outro (ou um novo) */

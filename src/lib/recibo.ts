@@ -1,7 +1,7 @@
 // Monta os bytes do RECIBO do cliente e da SEPARAÇÃO (comanda), no layout do Loyverse que a loja usa.
 import { imagemParaBits } from './escpos'
 import { Papel } from './termica'
-import type { Config, Venda } from './tipos'
+import type { Config, ItemCarrinho, Venda } from './tipos'
 import { numeroVenda } from './util'
 
 export const reais = (v: number) => 'R$' + v.toFixed(2).replace('.', ',')
@@ -63,20 +63,35 @@ export async function papelRecibo(v: Venda, cfg: Config, nomePdv: string, opts: 
   return p
 }
 
-export async function bytesSeparacao(v: Venda, nomePdv: string, cfg: Config) {
-  return papelSeparacao(v, nomePdv, cfg).bytes()
+export async function bytesSeparacao(v: Venda, nomePdv: string, cfg: Config, opts: { linhas?: number[] } = {}) {
+  return papelSeparacao(v, nomePdv, cfg, opts).bytes()
 }
 
-/** Separação (comanda) como a do Loyverse: número grande, itens grandes em negrito, sem preço */
-export function papelSeparacao(v: Venda, nomePdv: string, cfg: Config) {
+/** Separação (comanda) como a do Loyverse: número grande, itens grandes em negrito, sem preço.
+ *  opts.linhas: só essas linhas (as que ainda não saíram quando o ticket foi salvo). */
+export function papelSeparacao(v: Venda, nomePdv: string, cfg: Config, opts: { linhas?: number[] } = {}) {
+  const itens = opts.linhas ? v.itens.filter((i) => opts.linhas!.includes(i.linha)) : v.itens
+  return comanda({ titulo: '#' + numeroVenda(v.dispositivo_id, v.numero_local), nome: v.cliente_nome || 'Balcão',
+    quando: v.criada_em, itens, nomePdv, cfg })
+}
+
+/** Separação de um ticket salvo (ainda não cobrado): o nome do ticket no lugar do número */
+export function papelSeparacaoTicket(t: { nome: string; cliente_nome: string | null; acrescimo: boolean },
+  itens: Pick<ItemCarrinho, 'quantidade' | 'descricao' | 'vendido_por'>[], nomePdv: string, cfg: Config) {
+  return comanda({ titulo: t.nome, nome: t.cliente_nome && t.cliente_nome !== t.nome ? t.cliente_nome : null,
+    aviso: t.acrescimo ? '+ ACRÉSCIMO' : 'TICKET', quando: new Date().toISOString(), itens, nomePdv, cfg })
+}
+
+function comanda(c: { titulo: string; nome: string | null; aviso?: string; quando: string; nomePdv: string; cfg: Config
+  itens: Pick<ItemCarrinho, 'quantidade' | 'descricao' | 'vendido_por'>[] }) {
   const p = new Papel()
-  const num = numeroVenda(v.dispositivo_id, v.numero_local)
-  p.texto('#' + num, { alinhar: 'centro', tam: 60 })
-  p.texto(v.cliente_nome || 'Balcão', { alinhar: 'centro', tam: 48 })
-  p.espaco(4).texto(`${data(v.criada_em)} ${hora(v.criada_em)}`, { negrito: false, tam: 28 })
-    .texto(`${cfg.loja.nome}, ${nomePdv}`, { negrito: false, tam: 28 })
-    .tracejado().texto(cfg.loja.retirada || 'Retirar na Loja', { alinhar: 'centro', tam: 38 }).tracejado()
-  for (const it of v.itens) {
+  if (c.aviso) p.texto(c.aviso, { alinhar: 'centro', tam: 30 })
+  p.texto(c.titulo, { alinhar: 'centro', tam: c.titulo.length > 10 ? 48 : 60 })
+  if (c.nome) p.texto(c.nome, { alinhar: 'centro', tam: 48 })
+  p.espaco(4).texto(`${data(c.quando)} ${hora(c.quando)}`, { negrito: false, tam: 28 })
+    .texto(`${c.cfg.loja.nome}, ${c.nomePdv}`, { negrito: false, tam: 28 })
+    .tracejado().texto(c.cfg.loja.retirada || 'Retirar na Loja', { alinhar: 'centro', tam: 38 }).tracejado()
+  for (const it of c.itens) {
     const peso = it.vendido_por === 'peso'
     p.texto(`${quant(it.quantidade, peso)} x ${it.descricao}`, { tam: 46 }).espaco(16)
   }

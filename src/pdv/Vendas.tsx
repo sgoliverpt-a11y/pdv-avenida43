@@ -11,10 +11,17 @@ import { Cobrar } from './Cobrar'
 import { SalvarTicket, TicketsAbertos } from './TicketsAbertos'
 import { acrescentarItens, apagarTicket, listarTickets, salvarTicket, sincronizarTickets } from '../lib/tickets'
 import { imprimirSeparacaoTicket } from '../lib/venda'
+import { comUid, jaPublicado, publicarAtendimento, useSeparados, type StatusAtendimento } from '../lib/atendimento'
 
-interface Estado { itens: ItemCarrinho[]; cliente: Cliente | null; ticket?: { id: string; nome: string } }
+// atendimento: id do carrinho na tela de separação do tablet (o mesmo do ticket, quando houver)
+interface Estado { itens: ItemCarrinho[]; cliente: Cliente | null; ticket?: { id: string; nome: string }; atendimento?: string }
 const CHAVE = 'carrinho'
-const lerCarrinho = (): Estado => { try { return JSON.parse(localStorage.getItem(CHAVE) || '') } catch { return { itens: [], cliente: null } } }
+const lerCarrinho = (): Estado => {
+  try { const e = JSON.parse(localStorage.getItem(CHAVE) || '') as Estado; return { ...e, itens: comUid(e.itens) } }
+  catch { return { itens: [], cliente: null } }
+}
+const idAtendimento = (e: Estado) => e.ticket?.id ?? e.atendimento
+const nomeAtendimento = (e: Estado) => e.cliente?.nome ?? e.ticket?.nome ?? 'Balcão'
 
 export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMenu: () => void }) {
   const [categorias, setCategorias] = useState<Categoria[]>([])
@@ -48,6 +55,20 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
 
   useEffect(() => { try { localStorage.setItem(CHAVE, JSON.stringify(estado)) } catch { /* sem armazenamento */ } }, [estado])
 
+  // Tela de separação: cada mudança no carrinho vai para o tablet
+  useEffect(() => {
+    const id = idAtendimento(estado)
+    if (!id || (!estado.itens.length && !jaPublicado(id))) return
+    publicarAtendimento({ id, nome: nomeAtendimento(estado), status: 'aberto', funcionario_nome: funcionario.nome, itens: estado.itens })
+  }, [estado, funcionario.nome])
+  const separados = useSeparados(idAtendimento(estado))
+
+  /** Fecha o atendimento no tablet (salvo, cobrado ou cancelado) */
+  function fecharAtendimento(status: StatusAtendimento, e: Estado = estado, id = idAtendimento(e)) {
+    if (!id || (!e.itens.length && !jaPublicado(id))) return
+    publicarAtendimento({ id, nome: nomeAtendimento(e), status, funcionario_nome: funcionario.nome, itens: e.itens }, true)
+  }
+
   const variantesDe = useMemo(() => {
     const m = new Map<string, Variante[]>()
     for (const v of variantes) m.set(v.produto_id, [...(m.get(v.produto_id) ?? []), v])
@@ -63,9 +84,9 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
 
   function adicionar(item: ItemCarrinho) {
     setEstado((e) => {
-      const itens = editando ? e.itens.map((i) => (i.linha === editando.linha ? { ...item, linha: i.linha } : i))
-        : [...e.itens, { ...item, linha: (e.itens.at(-1)?.linha ?? 0) + 1 }]
-      return { ...e, itens }
+      const itens = editando ? e.itens.map((i) => (i.linha === editando.linha ? { ...item, linha: i.linha, uid: i.uid ?? novoId() } : i))
+        : [...e.itens, { ...item, linha: (e.itens.at(-1)?.linha ?? 0) + 1, uid: novoId() }]
+      return { ...e, itens, atendimento: e.ticket ? e.atendimento : e.atendimento ?? novoId() }
     })
     setProdutoAberto(null); setEditando(null)
   }
@@ -73,7 +94,8 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
   const limpar = () => { setEstado({ itens: [], cliente: null }); setTela('grade') }
 
   async function guardar(nome: string) {
-    const id = estado.ticket?.id ?? novoId()
+    const id = idAtendimento(estado) ?? novoId()
+    fecharAtendimento('salvo', estado, id)
     const novos = estado.itens.filter((i) => !i.separado)
     await salvarTicket({ id, nome, cliente: estado.cliente, itens: estado.itens.map((i) => ({ ...i, separado: true as const })),
       total: arred2(total), funcionario_nome: funcionario.nome })
@@ -99,11 +121,12 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
       else await apagarTicket(estado.ticket.id)
     }
     setMovendo([])
+    if (!ficam.length) fecharAtendimento('salvo', { ...estado, itens: [] })
     if (ficam.length) { setEstado((e) => ({ ...e, itens: ficam })); setTela('carrinho') } else limpar()
   }
 
   function abrirTicket(t: TicketAberto) {
-    setEstado({ itens: t.itens, cliente: t.cliente, ticket: { id: t.id, nome: t.nome } })
+    setEstado({ itens: comUid(t.itens), cliente: t.cliente, ticket: { id: t.id, nome: t.nome } })
     setTela('grade')
   }
 
@@ -112,7 +135,7 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
   if (tela === 'cobrar') return (
     <Cobrar itens={estado.itens} cliente={estado.cliente} funcionario={funcionario}
       onCliente={(c) => setEstado((e) => ({ ...e, cliente: c }))}
-      onVoltar={() => setTela('carrinho')} onConcluida={concluida} />
+      onVoltar={() => setTela('carrinho')} onConcluida={concluida} onCobrada={() => fecharAtendimento('cobrado')} />
   )
 
   return (
@@ -165,7 +188,8 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
           onEditar={(i) => setEditando(i)}
           onRemover={(linha) => setEstado((e) => ({ ...e, itens: e.itens.filter((i) => i.linha !== linha) }))}
           onCliente={() => setTela('cliente')}
-          onLimpar={() => { if (estado.ticket) void apagarTicket(estado.ticket.id); limpar() }}
+          separados={separados}
+          onLimpar={() => { fecharAtendimento('cancelado', { ...estado, itens: [] }, idAtendimento(estado)); if (estado.ticket) void apagarTicket(estado.ticket.id); limpar() }}
           onCobrar={() => setTela('cobrar')} />
       )}
       {tela === 'tickets' && <TicketsAbertos onAbrir={abrirTicket} onFechar={() => setTela('grade')} />}

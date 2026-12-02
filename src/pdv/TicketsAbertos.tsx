@@ -2,6 +2,7 @@
 // ou escolher o destino ao mover itens.
 import { useEffect, useState } from 'react'
 import { apagarTicket, juntarTickets, listarTickets, sincronizarTickets } from '../lib/tickets'
+import { tirarDoTablet } from '../lib/atendimento'
 import type { TicketAberto } from '../lib/tipos'
 import { brl, dataHora } from '../lib/util'
 
@@ -26,6 +27,7 @@ export function TicketsAbertos({ titulo = 'Tickets abertos', escolher = false, i
   async function excluir(t: TicketAberto) {
     if (!confirm(`Excluir o ticket "${t.nome}" (${brl(t.total)})?`)) return
     await apagarTicket(t.id)
+    tirarDoTablet(t.id)
     await recarregar()
   }
 

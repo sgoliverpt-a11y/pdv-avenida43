@@ -3,6 +3,7 @@
 import { supabase } from './supabase'
 import { dbLocal, lerParametro } from './db-local'
 import type { TicketAberto } from './tipos'
+import { tirarDoTablet } from './atendimento'
 
 export async function salvarTicket(t: Omit<TicketAberto, 'atualizado_em' | 'dispositivo_id'>) {
   const ticket: TicketAberto = {
@@ -70,7 +71,7 @@ export async function juntarTickets(alvo: TicketAberto, outros: TicketAberto[]) 
   const itens = renumerar([...alvo.itens, ...outros.flatMap((t) => t.itens)])
   const cliente = alvo.cliente ?? outros.find((t) => t.cliente)?.cliente ?? null
   await salvarTicket({ id: alvo.id, nome: alvo.nome, cliente, itens, total: somar(itens), funcionario_nome: alvo.funcionario_nome })
-  for (const t of outros) await apagarTicket(t.id)
+  for (const t of outros) { await apagarTicket(t.id); tirarDoTablet(t.id) }
 }
 
 /** Acrescenta itens num ticket em aberto que já existe */

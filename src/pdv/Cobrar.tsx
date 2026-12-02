@@ -11,13 +11,14 @@ import { Mostrador, Teclado } from './Teclado'
 
 const virgula = (v: number) => v.toFixed(2).replace('.', ',')
 
-export function Cobrar({ itens, cliente, funcionario, onCliente, onVoltar, onConcluida }: {
+export function Cobrar({ itens, cliente, funcionario, onCliente, onVoltar, onConcluida, onCobrada }: {
   itens: ItemCarrinho[]
   cliente: Cliente | null
   funcionario: Funcionario
   onCliente: (c: Cliente | null) => void
   onVoltar: () => void
   onConcluida: () => void
+  onCobrada?: () => void // venda registrada (avisa a tela de separação)
 }) {
   const total = arred2(itens.reduce((s, i) => s + i.total, 0))
   const [formas, setFormas] = useState<FormaPagamento[]>([])
@@ -70,6 +71,7 @@ export function Cobrar({ itens, cliente, funcionario, onCliente, onVoltar, onCon
       const pagamentos = dividir ? partes
         : [{ forma_pagamento_id: forma!.id, forma_nome: forma!.nome, valor: dinheiro ? r : total, troco }]
       setFeita(await finalizarVenda({ itens, cliente, funcionario, pagamentos }))
+      onCobrada?.()
     } catch (e) {
       setErro('Não foi possível salvar a venda: ' + (e as Error).message)
     } finally {

@@ -48,6 +48,7 @@ export interface ItemCarrinho {
   preco_unitario: number
   total: number
   separado?: true // já saiu na separação quando o ticket foi salvo
+  uid?: string // código fixo do item (tela de separação no tablet)
 }
 
 export interface Pagamento { forma_pagamento_id: number; forma_nome: string; valor: number; troco: number }

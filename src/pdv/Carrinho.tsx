@@ -1,13 +1,15 @@
 // Ticket: itens, cliente, editar ou tirar item, mover itens para outro ticket, limpar/excluir e cobrar
 import { useState } from 'react'
 import type { Cliente, ItemCarrinho } from '../lib/tipos'
+import { situacao, type Marca } from '../lib/atendimento'
 import { brl, qtd } from '../lib/util'
 
-export function Carrinho({ nome, salvo, itens, cliente, onFechar, onEditar, onRemover, onCliente, onLimpar, onMover, onCobrar }: {
+export function Carrinho({ nome, salvo, itens, cliente, separados = {}, onFechar, onEditar, onRemover, onCliente, onLimpar, onMover, onCobrar }: {
   nome: string | null // nome do ticket em aberto, se for um
   salvo: boolean
   itens: ItemCarrinho[]
   cliente: Cliente | null
+  separados?: Record<string, Marca> // o que o tablet da separação já riscou
   onFechar: () => void
   onEditar: (i: ItemCarrinho) => void
   onRemover: (linha: number) => void
@@ -47,7 +49,8 @@ export function Carrinho({ nome, salvo, itens, cliente, onFechar, onEditar, onRe
             <li key={i.linha}>
               {movendo && <input type="checkbox" className="marca" checked={marcados.includes(i.linha)} onChange={() => marcar(i.linha)} />}
               <button className="item" onClick={() => (movendo ? marcar(i.linha) : onEditar(i))}>
-                <span>{i.descricao}<small>{qtd(i.quantidade, i.vendido_por === 'peso')} x {brl(i.preco_unitario)}</small></span>
+                <span>{i.descricao}<small>{qtd(i.quantidade, i.vendido_por === 'peso')} x {brl(i.preco_unitario)}
+                  {i.uid && situacao({ ...i, uid: i.uid }, separados) === 'separado' && <em className="ja-separado"> · ✓ separado</em>}</small></span>
                 <b>{brl(i.total)}</b>
               </button>
               {!movendo && <button className="icone escuro" onClick={() => onRemover(i.linha)} aria-label="Remover">🗑</button>}

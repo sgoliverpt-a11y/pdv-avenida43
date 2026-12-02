@@ -42,16 +42,22 @@ export const jaPublicado = (id: string) => publicados.has(id) || fila.has(id)
 
 /** Guarda a última versão deste atendimento e envia logo em seguida (junta toques rápidos) */
 export function publicarAtendimento(p: Publicacao, imediato = false) {
+  tirarDaTela.delete(p.id) // reaberto depois de tirado
   fila.set(p.id, p)
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => { timer = null; void enviarFila() }, imediato ? 0 : 400)
 }
 
 async function enviarFila() {
-  if (enviando) { await enviando; if (!fila.size) return }
+  if (enviando) { await enviando; if (!fila.size && !tirarDaTela.size) return }
   enviando = (async () => {
     if (!navigator.onLine) return
     const disp = (await lerParametro<number>('dispositivo_id')) ?? null
+    for (const id of [...tirarDaTela]) {
+      const { error } = await supabase.from('atendimentos')
+        .update({ status: 'cancelado', concluido_em: new Date().toISOString() }).eq('id', id)
+      if (!error) { tirarDaTela.delete(id); publicados.delete(id) }
+    }
     for (const [id, p] of [...fila]) {
       const { error } = await supabase.from('atendimentos').upsert({
         id, nome: p.nome, status: p.status, funcionario_nome: p.funcionario_nome, dispositivo_id: disp,
@@ -67,10 +73,19 @@ async function enviarFila() {
   try { await enviando } finally { enviando = null }
 }
 
+/** Ticket excluído ou carrinho limpo: some da tela de separação (também quando a exclusão foi feita sem internet) */
+const tirarDaTela = new Set<string>()
+export function tirarDoTablet(id: string | undefined) {
+  if (!id) return
+  fila.delete(id) // nada mais deste atendimento vai para o tablet
+  tirarDaTela.add(id)
+  void enviarFila()
+}
+
 // Sem internet a fila espera; tenta de novo quando a conexão volta e de tempos em tempos
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => { void enviarFila() })
-  setInterval(() => { if (fila.size) void enviarFila() }, 15000)
+  setInterval(() => { if (fila.size || tirarDaTela.size) void enviarFila() }, 15000)
 }
 
 /** Celular: acompanha o que o tablet já riscou neste atendimento */

@@ -11,7 +11,7 @@ import { Cobrar } from './Cobrar'
 import { SalvarTicket, TicketsAbertos } from './TicketsAbertos'
 import { acrescentarItens, apagarTicket, listarTickets, salvarTicket, sincronizarTickets } from '../lib/tickets'
 import { imprimirSeparacaoTicket } from '../lib/venda'
-import { comUid, jaPublicado, publicarAtendimento, useSeparados, type StatusAtendimento } from '../lib/atendimento'
+import { comUid, jaPublicado, tirarDoTablet, publicarAtendimento, useSeparados, type StatusAtendimento } from '../lib/atendimento'
 
 // atendimento: id do carrinho na tela de separação do tablet (o mesmo do ticket, quando houver)
 interface Estado { itens: ItemCarrinho[]; cliente: Cliente | null; ticket?: { id: string; nome: string }; atendimento?: string }
@@ -189,7 +189,7 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
           onRemover={(linha) => setEstado((e) => ({ ...e, itens: e.itens.filter((i) => i.linha !== linha) }))}
           onCliente={() => setTela('cliente')}
           separados={separados}
-          onLimpar={() => { fecharAtendimento('cancelado', { ...estado, itens: [] }, idAtendimento(estado)); if (estado.ticket) void apagarTicket(estado.ticket.id); limpar() }}
+          onLimpar={() => { tirarDoTablet(idAtendimento(estado)); if (estado.ticket) void apagarTicket(estado.ticket.id); limpar() }}
           onCobrar={() => setTela('cobrar')} />
       )}
       {tela === 'tickets' && <TicketsAbertos onAbrir={abrirTicket} onFechar={() => setTela('grade')} />}

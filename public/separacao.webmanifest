@@ -1,0 +1,17 @@
+{
+  "id": "/separacao",
+  "name": "Separação Avenida 43",
+  "short_name": "Separação 43",
+  "description": "Tela de separação em tempo real para o tablet",
+  "lang": "pt-BR",
+  "start_url": "/separacao",
+  "scope": "/separacao",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#eceeea",
+  "theme_color": "#1b5e20",
+  "icons": [
+    { "src": "/logo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/logo-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

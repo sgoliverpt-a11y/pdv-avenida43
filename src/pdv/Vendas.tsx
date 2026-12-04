@@ -140,6 +140,7 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
 
   return (
     <div className="pdv">
+      <div className="topo-fixo">
       <header className="barra">
         <button className="icone" onClick={onMenu} aria-label="Menu">☰</button>
         <button className="titulo" onClick={() => setTela('carrinho')}>{estado.ticket?.nome ?? 'Ticket'} <span className="contador">{estado.itens.length}</span></button>
@@ -162,6 +163,7 @@ export function Vendas({ funcionario, onMenu }: { funcionario: Funcionario; onMe
           </select>
         )}
         <button className="icone escuro" onClick={() => { setBuscando(!buscando); setBusca('') }} aria-label="Buscar">{buscando ? '✕' : '🔍'}</button>
+      </div>
       </div>
       <div className="grade">
         {visiveis.map((p) => (

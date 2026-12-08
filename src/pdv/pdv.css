@@ -164,3 +164,14 @@ input:focus, select:focus { outline: 2px solid var(--verde); border-color: trans
 .aviso-impressora .botao { width: 100%; }
 .aviso-impressora small { color: var(--alerta); text-align: center; }
 .ja-separado { color: var(--verde-escuro); font-style: normal; font-weight: 600; }
+
+/* Corrigir nota do fiado */
+.link-nota { border: 0; background: none; color: var(--verde-escuro); text-decoration: underline; padding: 6px 0; font-size: .85rem; }
+.link-perigo { border: 0; background: none; color: var(--perigo); text-decoration: underline; padding: 4px 0; }
+.linha-nota { display: grid; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--linha); }
+.linha-nota:last-child { border-bottom: 0; }
+.linha-nota-campos { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+.linha-nota-campos label { display: grid; gap: 4px; font-size: .8rem; color: var(--suave); }
+.linha-nota-campos input { text-align: right; padding: 10px; }
+.linha-nota-total { font-weight: 600; padding-bottom: 12px; min-width: 80px; text-align: right; }
+.aviso-nota { border: 1px solid var(--alerta); }

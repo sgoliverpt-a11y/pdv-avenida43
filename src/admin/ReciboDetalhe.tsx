@@ -1,8 +1,9 @@
 // Painel de um recibo: itens, pagamentos, envio pelo WhatsApp e cancelamento (devolve o estoque).
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { brl, dataHora, numeroVenda, qtd } from '../lib/util'
 import { cancelarVenda, itensRecibo, type ReciboItem, type ReciboResumo } from './vendas'
 import { EnviarWhatsapp } from './EnviarWhatsapp'
+import { CorrigirNota } from './CorrigirNota'
 
 export function ReciboDetalhe({ recibo: r, onFechar, onMudou, onCliente }: {
   recibo: ReciboResumo; onFechar: () => void; onMudou: (msg: string) => void; onCliente?: (id: string) => void
@@ -12,6 +13,8 @@ export function ReciboDetalhe({ recibo: r, onFechar, onMudou, onCliente }: {
   const [cancelando, setCancelando] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [salvando, setSalvando] = useState(false)
+  const [corrigindo, setCorrigindo] = useState(false)
+  const fecharCorrecao = useCallback(() => setCorrigindo(false), [])
 
   useEffect(() => {
     let vivo = true
@@ -81,10 +84,14 @@ export function ReciboDetalhe({ recibo: r, onFechar, onMudou, onCliente }: {
                   <button className="adm-botao perigo" disabled={salvando} onClick={() => void cancelar()}>{salvando ? 'Cancelando…' : 'Cancelar venda'}</button>
                 </div>
               </div>
-            ) : <button className="adm-link perigo" onClick={() => setCancelando(true)}>Cancelar esta venda…</button>
+            ) : <div className="linha-botoes">
+                <button className="adm-link" onClick={() => setCorrigindo(true)}>Editar itens da nota…</button>
+                <button className="adm-link perigo" onClick={() => setCancelando(true)}>Cancelar esta venda…</button>
+              </div>
           )}
         </div>
       </div>
+      {corrigindo && <CorrigirNota vendaId={r.id} onFechar={fecharCorrecao} onMudou={(msg) => { setCorrigindo(false); onMudou(msg) }} />}
     </div>
   )
 }

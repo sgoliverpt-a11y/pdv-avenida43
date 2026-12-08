@@ -6,6 +6,7 @@ import type { FormaPagamento, Funcionario } from '../lib/tipos'
 import { brl, dataHora, lerNumero, qtd, semAcento } from '../lib/util'
 import { mostrarValor, teclarValor, valorTeclado } from '../lib/teclado'
 import { Mostrador, Teclado } from './Teclado'
+import { CorrigirNota } from './CorrigirNota'
 
 type Periodo = 'tudo' | 'mes' | '30' | '7'
 const inicio = (p: Periodo) => {
@@ -30,6 +31,7 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
   const [substituir, setSubstituir] = useState(true)
   const [forma, setForma] = useState<FormaPagamento | null>(null)
   const [aviso, setAviso] = useState('')
+  const [corrigindo, setCorrigindo] = useState<string | null>(null)
 
   const carregar = () => {
     setErro('')
@@ -37,11 +39,12 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
   }
   useEffect(carregar, [])
   useEffect(() => { void dbLocal.formas.toArray().then((l) => setFormas(l.filter((f) => f.tipo !== 'fiado').sort((a, b) => a.ordem - b.ordem))) }, [])
+  const [versao, setVersao] = useState(0)
   useEffect(() => {
     if (!aberto) { setExtrato(null); return }
     setErro('')
     extratoFiado({ id: aberto.cliente_id, nome: aberto.nome }, inicio(periodo)).then(setExtrato).catch((e) => setErro((e as Error).message))
-  }, [aberto, periodo])
+  }, [aberto, periodo, versao])
 
   async function receber() {
     const v = lerNumero(valor)
@@ -65,6 +68,11 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
   const termo = semAcento(busca.trim())
   const visiveis = lista.filter((s) => (todos || s.saldo > 0.004) && (!termo || semAcento(s.nome).includes(termo)))
   const totalDevendo = lista.reduce((t, s) => t + Math.max(0, s.saldo), 0)
+
+  if (corrigindo) return (
+    <CorrigirNota vendaId={corrigindo} funcionario={funcionario} onVoltar={() => setCorrigindo(null)}
+      onMudou={(msg) => { setCorrigindo(null); setAviso(msg); setVersao((v) => v + 1); carregar() }} />
+  )
 
   return (
     <div className="pdv">
@@ -109,6 +117,7 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
                       {c.itens.map((i, k) => (
                         <li key={k}><div className="item"><span>{i.descricao}<small>{qtd(i.quantidade, i.vendido_por === 'peso')} x {brl(i.preco_unitario)}{k === 0 && ` · #${c.numero}${c.pendente ? ' (não enviada)' : ''}`}</small></span><b>{brl(i.total)}</b></div></li>
                       ))}
+                      {!c.pendente && <li><button className="link-nota" onClick={() => setCorrigindo(c.id)}>Editar ou excluir nota #{c.numero}</button></li>}
                     </ul>
                   ))}
                 </section>

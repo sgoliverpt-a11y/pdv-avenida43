@@ -1,6 +1,7 @@
 // Fiados: quem deve e quanto, extrato por dia com os itens, pagamentos e texto pronto para mandar no WhatsApp.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { brl, dataHora, lerNumero, qtd, semAcento } from '../lib/util'
+import { CorrigirNota } from './CorrigirNota'
 import { apagarPagamento, carregarFormas, carregarSaldos, extrato, porDia, registrarPagamento, type CompraAdm, type FormaAdm, type PagamentoAdm, type SaldoAdm } from './fiados'
 
 type Periodo = 'tudo' | 'mes' | '30' | '7'
@@ -95,6 +96,7 @@ function ExtratoFiado({ saldo, formas, onFechar, onMudou }: { saldo: SaldoAdm; f
   const [versao, setVersao] = useState(0)
   const [copiado, setCopiado] = useState(false)
   const [confirmar, setConfirmar] = useState<string | null>(null)
+  const [corrigindo, setCorrigindo] = useState<string | null>(null)
   const formasReceber = formas.filter((f) => f.tipo !== 'fiado')
   const idsFiado = useMemo(() => formas.filter((f) => f.tipo === 'fiado').map((f) => f.id), [formas])
 
@@ -132,6 +134,7 @@ function ExtratoFiado({ saldo, formas, onFechar, onMudou }: { saldo: SaldoAdm; f
     setSalvando(false)
   }
 
+  const fecharCorrecao = useCallback(() => setCorrigindo(null), [])
   const grupos = dados ? porDia(dados.compras) : []
   const totalCompras = dados?.compras.reduce((t, c) => t + c.valor, 0) ?? 0
 
@@ -194,12 +197,17 @@ function ExtratoFiado({ saldo, formas, onFechar, onMudou }: { saldo: SaldoAdm; f
             {grupos.map((g) => (
               <div key={g.dia} className="dia-fiado">
                 <div className="dia-cab"><b>{g.dia}</b><b>{brl(g.total)}</b></div>
-                {g.compras.map((c) => c.itens.map((i, k) => (
-                  <div key={c.id + k} className="dia-item">
-                    <span>{i.descricao} <small className="suave">{qtd(i.quantidade, i.vendido_por === 'peso')}{i.vendido_por === 'peso' ? ' kg' : ''} x {brl(i.preco_unitario)}{k === 0 ? ` · nº ${c.numero}` : ''}</small></span>
-                    <span>{brl(i.total)}</span>
+                {g.compras.map((c) => (
+                  <div key={c.id}>
+                    {c.itens.map((i, k) => (
+                      <div key={k} className="dia-item">
+                        <span>{i.descricao} <small className="suave">{qtd(i.quantidade, i.vendido_por === 'peso')}{i.vendido_por === 'peso' ? ' kg' : ''} x {brl(i.preco_unitario)}{k === 0 ? ` · nº ${c.numero}` : ''}</small></span>
+                        <span>{brl(i.total)}</span>
+                      </div>
+                    ))}
+                    <div className="compra-acoes"><button className="adm-link" title="Editar itens ou excluir esta nota" onClick={() => setCorrigindo(c.id)}>Editar ou excluir nota {c.numero}</button></div>
                   </div>
-                )))}
+                ))}
               </div>
             ))}
             {grupos.length > 0 && <div className="dia-cab total"><span>Total das compras</span><b>{brl(totalCompras)}</b></div>}
@@ -224,6 +232,8 @@ function ExtratoFiado({ saldo, formas, onFechar, onMudou }: { saldo: SaldoAdm; f
           </>}
         </div>
       </div>
+      {corrigindo && <CorrigirNota vendaId={corrigindo} onFechar={fecharCorrecao}
+        onMudou={(msg) => { setCorrigindo(null); setVersao((x) => x + 1); void onMudou(msg) }} />}
     </div>
   )
 }

@@ -21,7 +21,7 @@ export interface ItemEstoque {
   volumes: { nome: string; fator: number }[]  // volumes que baixam desta variação: Caixa = 15 kg
 }
 
-export type TipoMov = 'entrada' | 'venda' | 'reembolso' | 'cancelamento' | 'ajuste' | 'perda' | 'contagem'
+export type TipoMov = 'entrada' | 'venda' | 'reembolso' | 'cancelamento' | 'ajuste' | 'perda' | 'contagem' | 'edicao'
 
 export interface Movimento {
   id: string
@@ -40,7 +40,7 @@ export interface Movimento {
 
 export const NOME_TIPO: Record<TipoMov, string> = {
   entrada: 'Entrada', venda: 'Venda', reembolso: 'Devolução', cancelamento: 'Venda cancelada',
-  ajuste: 'Ajuste', perda: 'Perda', contagem: 'Contagem',
+  ajuste: 'Ajuste', perda: 'Perda', contagem: 'Contagem', edicao: 'Nota corrigida',
 }
 
 export const unidade = (porPeso: boolean) => (porPeso ? 'kg' : 'un')

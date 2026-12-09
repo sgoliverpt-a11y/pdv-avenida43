@@ -1,5 +1,5 @@
 // Fiados: quem está devendo, extrato por dia, imprimir e receber pagamento
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { dbLocal } from '../lib/db-local'
 import { extratoFiado, imprimirExtrato, porDia, receberFiado, saldosFiado, type Extrato, type SaldoFiado } from '../lib/fiado'
 import type { FormaPagamento, Funcionario } from '../lib/tipos'
@@ -33,11 +33,22 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
   const [aviso, setAviso] = useState('')
   const [corrigindo, setCorrigindo] = useState<string | null>(null)
 
+  const pedido = useRef(0)
   const carregar = () => {
-    setErro('')
-    saldosFiado().then(setLista).catch((e) => setErro(navigator.onLine ? (e as Error).message : 'Os fiados precisam de internet para juntar os 4 celulares.'))
+    const meu = ++pedido.current // só vale a resposta da leitura mais recente
+    saldosFiado()
+      .then((l) => { if (meu === pedido.current) { setLista(l); setErro('') } })
+      .catch((e) => { if (meu === pedido.current) setErro(navigator.onLine ? (e as Error).message : 'Os fiados precisam de internet para juntar os 4 celulares.') })
   }
-  useEffect(carregar, [])
+  // A lista se atualiza sozinha (vendas fiado feitas em outros celulares), sem precisar do ⟳
+  useEffect(() => {
+    if (aberto) return
+    carregar()
+    const t = setInterval(carregar, 30000)
+    const voltar = () => { if (document.visibilityState === 'visible') carregar() }
+    document.addEventListener('visibilitychange', voltar)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', voltar) }
+  }, [aberto])
   useEffect(() => { void dbLocal.formas.toArray().then((l) => setFormas(l.filter((f) => f.tipo !== 'fiado').sort((a, b) => a.ordem - b.ordem))) }, [])
   const [versao, setVersao] = useState(0)
   useEffect(() => {

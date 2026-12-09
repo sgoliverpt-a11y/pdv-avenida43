@@ -123,6 +123,12 @@ export function useSeparados(id: string | undefined) {
 export const marcar = (id: string, uid: string, marca: Marca | null) =>
   supabase.rpc('marcar_separado', { p_id: id, p_uid: uid, p_marca: marca })
 
+/** Marca todos os itens como separados e tira da tela, de uma vez */
+export const todosSeparados = (a: Pick<Atendimento, 'itens'>): Record<string, Marca> =>
+  Object.fromEntries(a.itens.map((i) => [i.uid, { q: i.quantidade, d: i.descricao, v: i.vendido_por }]))
+export const separarTudoETirar = (a: Atendimento, quando: string) =>
+  supabase.from('atendimentos').update({ separados: todosSeparados(a), concluido_em: quando }).eq('id', a.id)
+
 export const concluir = (id: string) =>
   supabase.from('atendimentos').update({ concluido_em: new Date().toISOString() }).eq('id', id)
 

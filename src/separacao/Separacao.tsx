@@ -4,7 +4,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import {
-  concluir, marcar, removidos, situacao, tudoSeparado, type Atendimento, type ItemAtendimento, type Marca,
+  concluir, marcar, removidos, separarTudoETirar, situacao, todosSeparados, tudoSeparado, type Atendimento, type ItemAtendimento, type Marca,
 } from '../lib/atendimento'
 import { LoginLoja } from '../pdv/Entrada'
 import '../pdv/pdv.css'
@@ -17,6 +17,23 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: 
 const ROTULO: Record<Atendimento['status'], string> = { aberto: 'Atendendo', salvo: 'Ticket salvo', cobrado: 'Cobrado', cancelado: 'Cancelado' }
 const JANELA_HORAS = 12 // atendimentos esquecidos abertos mais que isso não aparecem
 const SOME_EM_MS = 15000 // pedido fechado e todo separado sai da tela sozinho depois disso
+
+// Beep curto quando entra pedido novo. O Chrome só libera o som depois do primeiro toque na tela.
+let audio: AudioContext | null = null
+function liberarSom() {
+  try { audio ??= new AudioContext(); if (audio.state === 'suspended') void audio.resume() } catch { /* sem som */ }
+}
+function beep() {
+  if (!audio || audio.state !== 'running') return
+  const t = audio.currentTime
+  const o = audio.createOscillator(), g = audio.createGain()
+  o.type = 'sine'; o.frequency.value = 1000
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(0.5, t + 0.01)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18)
+  o.connect(g).connect(audio.destination)
+  o.start(t); o.stop(t + 0.2)
+}
 
 /** Aparece na tela? */
 function visivel(a: Atendimento) {
@@ -188,6 +205,22 @@ function Painel() {
 
   const visiveis = useMemo(() => [...lista.values()].filter(visivel).sort((a, b) => a.criado_em.localeCompare(b.criado_em)), [lista])
 
+  // Som: libera no primeiro toque e apita quando aparece um pedido que não estava na tela
+  const [somLiberado, setSomLiberado] = useState(false)
+  useEffect(() => {
+    const tocou = () => { liberarSom(); setTimeout(() => setSomLiberado(audio?.state === 'running'), 300) }
+    liberarSom()
+    setTimeout(() => setSomLiberado(audio?.state === 'running'), 300)
+    window.addEventListener('pointerdown', tocou)
+    return () => window.removeEventListener('pointerdown', tocou)
+  }, [])
+  const conhecidos = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const ids = new Set(visiveis.map((a) => a.id))
+    if (conhecidos.current && [...ids].some((id) => !conhecidos.current!.has(id))) beep()
+    if (conhecidos.current || carregouEm.current) conhecidos.current = ids // a primeira leitura não apita
+  }, [visiveis])
+
   // Pedido já salvo/cobrado com tudo separado: sai da tela sozinho depois de alguns segundos
   const agendados = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   useEffect(() => {
@@ -224,6 +257,14 @@ function Painel() {
     if (error) { setErro('Não consegui tirar o pedido da tela: ' + error.message); void recarregarUm(id) }
   }
 
+  async function separarTudo(a: Atendimento) {
+    const agora = new Date().toISOString()
+    atualizarLocal(a.id, (x) => ({ ...x, separados: todosSeparados(x), concluido_em: agora }))
+    const { error } = await separarTudoETirar(a, agora)
+    if (error) { setErro('Não consegui tirar o pedido da tela: ' + error.message); void recarregarUm(a.id) }
+    else setErro('')
+  }
+
   const cheia = () => { void document.documentElement.requestFullscreen?.().catch(() => {}) }
 
   return (
@@ -234,6 +275,7 @@ function Painel() {
           {conectado ? '● ao vivo' : '● sem conexão: use a separação impressa'}
         </span>
         <span className="sep-relogio">{hora(new Date().toISOString())}</span>
+        {!somLiberado && <button className="sep-cheia" onClick={liberarSom}>🔔 Ativar som</button>}
         {!document.fullscreenElement && <button className="sep-cheia" onClick={cheia}>Tela cheia</button>}
       </header>
       {erro && <div className="sep-erro">{erro}</div>}
@@ -246,7 +288,7 @@ function Painel() {
         <main className="sep-colunas" style={{ '--colunas': Math.min(visiveis.length, 4) } as React.CSSProperties}>
           {visiveis.map((a) => (
             <Coluna key={a.id} a={a} celular={a.dispositivo_id != null ? celulares.get(a.dispositivo_id) ?? `Celular ${a.dispositivo_id}` : null}
-              onMarcar={(uid, m) => void alternar(a, uid, m)} onTirar={() => void tirar(a.id)} />
+              onMarcar={(uid, m) => void alternar(a, uid, m)} onTirar={() => void separarTudo(a)} />
           ))}
         </main>
       )}
@@ -263,12 +305,6 @@ function Coluna({ a, celular, onMarcar, onTirar }: {
   const completo = tudoSeparado(a)
   const marcarItem = (i: ItemAtendimento) =>
     onMarcar(i.uid, situacao(i, a.separados) === 'separado' ? null : { q: i.quantidade, d: i.descricao, v: i.vendido_por })
-
-  function tirar() {
-    const faltam = a.itens.length - feitos
-    if (faltam > 0 && !confirm(`Ainda ${faltam === 1 ? 'falta 1 item' : `faltam ${faltam} itens`}. Tirar "${a.nome}" da tela mesmo assim?`)) return
-    onTirar()
-  }
 
   return (
     <section className={`sep-coluna st-${a.status}${completo ? ' completo' : ''}`}>
@@ -311,7 +347,7 @@ function Coluna({ a, celular, onMarcar, onTirar }: {
       </ul>
       <div className="sep-rodape">
         {completo ? <span className="sep-pronto">✓ Tudo separado</span> : <span>{feitos} de {a.itens.length} separados</span>}
-        <button onClick={tirar}>Tirar da tela</button>
+        <button className="sep-tudo" onClick={onTirar}>✓ {completo ? 'Tirar da tela' : 'Separar tudo e tirar'}</button>
       </div>
     </section>
   )

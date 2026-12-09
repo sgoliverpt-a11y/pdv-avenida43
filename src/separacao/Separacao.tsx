@@ -1,7 +1,7 @@
 // Tela de separação no tablet: os pedidos que estão sendo montados nos celulares aparecem
 // em tempo real, lado a lado. Tocar num item risca (separado); tocar de novo desfaz.
 // Precisa de internet (Supabase Realtime). Sem internet vale a separação impressa.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import {
   concluir, marcar, removidos, situacao, tudoSeparado, type Atendimento, type ItemAtendimento, type Marca,
@@ -34,8 +34,25 @@ export function Separacao() {
   }, [])
   if (fase === 'carregando') return <main className="entrada"><p className="suave">Abrindo…</p></main>
   if (fase === 'login') return <LoginLoja onEntrou={() => setFase('pronto')} />
-  return <Painel />
+  return <Protecao><Painel /></Protecao>
 }
+
+/** Se algo inesperado quebrar a tela, reabre sozinha em 3 s em vez de ficar em branco */
+class Protecao extends Component<{ children: ReactNode }, { quebrou: boolean }> {
+  state = { quebrou: false }
+  static getDerivedStateFromError() { return { quebrou: true } }
+  componentDidCatch(e: unknown) { console.error('Tela de separação quebrou', e); setTimeout(() => location.reload(), 3000) }
+  render() {
+    return this.state.quebrou ? <main className="entrada"><p className="suave">Recarregando…</p></main> : this.props.children
+  }
+}
+
+/** Garante itens/separados sempre presentes (evita a tela quebrar com um aviso incompleto) */
+const normal = (a: Atendimento): Atendimento => ({
+  ...a,
+  itens: Array.isArray(a.itens) ? a.itens : [],
+  separados: a.separados && typeof a.separados === 'object' ? a.separados : {},
+})
 
 function Painel() {
   const [lista, setLista] = useState<Map<string, Atendimento>>(new Map())
@@ -44,12 +61,48 @@ function Painel() {
   const [erro, setErro] = useState('')
   const [, setRelogio] = useState(0)
 
+  // Cada mudança local ou aviso em tempo real ganha um número. Uma leitura completa que
+  // começou ANTES dessa mudança não pode apagá-la (era isso que fazia pedido sumir da tela).
+  const seq = useRef(0)
+  const tocado = useRef(new Map<string, number>())
+  const tocar = (id: string) => { tocado.current.set(id, ++seq.current) }
+  const ultimaCarga = useRef(0)
+  const carregouEm = useRef(0)
+
   const carregar = useCallback(async () => {
+    const minha = ++ultimaCarga.current
+    const inicio = seq.current
     const desde = new Date(Date.now() - JANELA_HORAS * 3600e3).toISOString()
     const { data, error } = await supabase.from('atendimentos').select('*').is('concluido_em', null).gte('atualizado_em', desde)
+    if (minha !== ultimaCarga.current) return // uma leitura mais nova já foi pedida
     if (error) { setErro('Não consegui ler os pedidos: ' + error.message); return }
+    carregouEm.current = Date.now()
     setErro('')
-    setLista(new Map((data as Atendimento[]).map((a) => [a.id, a])))
+    // O que mudou enquanto a leitura estava a caminho vale a versão local, que é mais nova
+    const recentes: string[] = []
+    for (const [id, s] of tocado.current) {
+      if (s > inicio) recentes.push(id); else tocado.current.delete(id)
+    }
+    setLista((m) => {
+      const n = new Map((data as Atendimento[]).map((a) => [a.id, normal(a)]))
+      for (const id of recentes) {
+        const local = m.get(id)
+        if (local) n.set(id, local); else n.delete(id)
+      }
+      return n
+    })
+  }, [])
+
+  /** Relê um pedido só (quando o aviso em tempo real chega incompleto) */
+  const recarregarUm = useCallback(async (id: string) => {
+    const { data, error } = await supabase.from('atendimentos').select('*').eq('id', id).maybeSingle()
+    if (error) return
+    tocar(id)
+    setLista((m) => {
+      const n = new Map(m)
+      if (data) n.set(id, normal(data as Atendimento)); else n.delete(id)
+      return n
+    })
   }, [])
 
   useEffect(() => {
@@ -61,32 +114,67 @@ function Painel() {
 
   // Tempo real: qualquer mudança em atendimentos chega aqui na hora
   useEffect(() => {
-    void carregar()
-    const canal = supabase.channel('separacao')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'atendimentos' }, (p) => {
-        setLista((m) => {
-          const n = new Map(m)
-          if (p.eventType === 'DELETE') n.delete((p.old as { id: string }).id)
-          else n.set((p.new as Atendimento).id, p.new as Atendimento)
-          return n
+    let vivo = true
+    let canal: ReturnType<typeof supabase.channel> | null = null
+    let caiuEm: number | null = Date.now()
+
+    const aoMudar = (p: { eventType: string; new: unknown; old: unknown }) => {
+      if (p.eventType === 'DELETE') {
+        const id = (p.old as { id?: string }).id
+        if (!id) return
+        tocar(id)
+        setLista((m) => { if (!m.has(id)) return m; const n = new Map(m); n.delete(id); return n })
+        return
+      }
+      const novo = p.new as Partial<Atendimento> & { id: string }
+      tocar(novo.id)
+      // O Postgres não manda de novo colunas grandes que não mudaram (pedidos com muitos itens):
+      // junta com o que já temos e, se faltar algo, relê o pedido inteiro.
+      const incompleto = !Array.isArray(novo.itens) || !novo.separados || typeof novo.separados !== 'object'
+      setLista((m) => {
+        const velho = m.get(novo.id)
+        if (!velho && incompleto) return m
+        const n = new Map(m)
+        n.set(novo.id, normal({ ...velho, ...novo } as Atendimento))
+        return n
+      })
+      if (incompleto) void recarregarUm(novo.id)
+    }
+
+    const conectar = () => {
+      if (canal) void supabase.removeChannel(canal)
+      canal = supabase.channel('separacao-' + Date.now())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'atendimentos' }, aoMudar)
+        .subscribe((s) => {
+          if (!vivo) return
+          const ok = s === 'SUBSCRIBED'
+          setConectado(ok)
+          if (ok) { caiuEm = null; void carregar() } // pega o que mudou enquanto estava desconectado
+          else caiuEm ??= Date.now()
         })
-      })
-      .subscribe((s) => {
-        setConectado(s === 'SUBSCRIBED')
-        if (s === 'SUBSCRIBED') void carregar() // pega o que mudou enquanto estava desconectado
-      })
-    // Garantia extra caso algum aviso se perca
-    const t = setInterval(() => { void carregar() }, 30000)
+    }
+    void carregar()
+    conectar()
+
+    // Vigia: sem tempo real lê a cada 10 s; parado há mais de 20 s, refaz a conexão.
+    // Com tempo real ok, ainda confere tudo a cada 30 s por garantia.
+    const t = setInterval(() => {
+      if (caiuEm != null) {
+        void carregar()
+        if (Date.now() - caiuEm > 20000 && navigator.onLine) { caiuEm = Date.now(); conectar() }
+      } else if (Date.now() - carregouEm.current > 30000) void carregar()
+    }, 10000)
     const r = setInterval(() => setRelogio((x) => x + 1), 20000)
     const voltar = () => { if (document.visibilityState === 'visible') void carregar() }
     document.addEventListener('visibilitychange', voltar)
     window.addEventListener('online', voltar)
     return () => {
+      vivo = false
       clearInterval(t); clearInterval(r)
       document.removeEventListener('visibilitychange', voltar); window.removeEventListener('online', voltar)
-      void supabase.removeChannel(canal)
+      if (canal) void supabase.removeChannel(canal)
     }
-  }, [carregar])
+  }, [carregar, recarregarUm])
 
   // Tela sempre acesa
   useEffect(() => {
@@ -113,11 +201,11 @@ function Painel() {
   useEffect(() => () => { for (const t of agendados.current.values()) clearTimeout(t) }, [])
 
   function atualizarLocal(id: string, f: (a: Atendimento) => Atendimento) {
+    tocar(id)
     setLista((m) => { const a = m.get(id); if (!a) return m; const n = new Map(m); n.set(id, f(a)); return n })
   }
 
   async function alternar(a: Atendimento, uid: string, marca: Marca | null) {
-    const antes = a.separados
     atualizarLocal(a.id, (x) => {
       const s = { ...x.separados }
       if (marca) s[uid] = marca; else delete s[uid]
@@ -125,7 +213,7 @@ function Painel() {
     })
     const { error } = await marcar(a.id, uid, marca)
     if (error) {
-      atualizarLocal(a.id, (x) => ({ ...x, separados: antes }))
+      void recarregarUm(a.id) // volta ao que está gravado
       setErro('Não consegui marcar (sem internet?). Tente de novo.')
     } else setErro('')
   }
@@ -133,7 +221,7 @@ function Painel() {
   async function tirar(id: string) {
     atualizarLocal(id, (x) => ({ ...x, concluido_em: new Date().toISOString() }))
     const { error } = await concluir(id)
-    if (error) setErro('Não consegui tirar o pedido da tela: ' + error.message)
+    if (error) { setErro('Não consegui tirar o pedido da tela: ' + error.message); void recarregarUm(id) }
   }
 
   const cheia = () => { void document.documentElement.requestFullscreen?.().catch(() => {}) }

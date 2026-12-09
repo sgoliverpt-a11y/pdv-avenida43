@@ -57,3 +57,4 @@
   border-top: 1px solid var(--s-linha); font-size: 1rem; color: var(--s-suave); }
 .sep-rodape button { border: 1px solid var(--s-linha); background: var(--s-col); border-radius: 8px; padding: 10px 14px; font: inherit; color: var(--s-texto); }
 .sep-pronto { color: var(--s-verde); font-weight: 800; font-size: 1.15rem; }
+.sep-rodape button.sep-tudo { background: var(--s-verde); border-color: var(--s-verde); color: #fff; font-weight: 800; padding: 12px 16px; }

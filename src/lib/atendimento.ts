@@ -48,29 +48,39 @@ export function publicarAtendimento(p: Publicacao, imediato = false) {
   timer = setTimeout(() => { timer = null; void enviarFila() }, imediato ? 0 : 400)
 }
 
-async function enviarFila() {
-  if (enviando) { await enviando; if (!fila.size && !tirarDaTela.size) return }
+// Um envio por vez, na ordem. Se pedirem outro envio no meio, roda mais uma volta no fim
+// (antes, dois pedidos ao mesmo tempo podiam abrir dois envios em paralelo).
+let deNovo = false
+function enviarFila(): Promise<void> {
+  if (enviando) { deNovo = true; return enviando }
   enviando = (async () => {
-    if (!navigator.onLine) return
-    const disp = (await lerParametro<number>('dispositivo_id')) ?? null
-    for (const id of [...tirarDaTela]) {
-      const { error } = await supabase.from('atendimentos')
-        .update({ status: 'cancelado', concluido_em: new Date().toISOString() }).eq('id', id)
-      if (!error) { tirarDaTela.delete(id); publicados.delete(id) }
-    }
-    for (const [id, p] of [...fila]) {
-      const { error } = await supabase.from('atendimentos').upsert({
-        id, nome: p.nome, status: p.status, funcionario_nome: p.funcionario_nome, dispositivo_id: disp,
-        itens: p.itens.map((i) => ({ uid: i.uid, descricao: i.descricao, quantidade: i.quantidade, vendido_por: i.vendido_por })),
-        atualizado_em: new Date().toISOString(), concluido_em: null,
-      })
-      if (error) { console.warn('Atendimento não foi para o tablet', error.message); continue }
-      // Só tira da fila se não chegou versão mais nova enquanto enviava
-      if (fila.get(id) === p) fila.delete(id)
-      publicados.add(id)
-    }
+    try {
+      do { deNovo = false; await enviarUmaVez() } while (deNovo && navigator.onLine)
+    } finally { enviando = null }
   })()
-  try { await enviando } finally { enviando = null }
+  return enviando
+}
+
+async function enviarUmaVez() {
+  if (!navigator.onLine) return
+  const disp = (await lerParametro<number>('dispositivo_id')) ?? null
+  for (const id of [...tirarDaTela]) {
+    const { error } = await supabase.from('atendimentos')
+      .update({ status: 'cancelado', concluido_em: new Date().toISOString() }).eq('id', id)
+    if (!error) { tirarDaTela.delete(id); publicados.delete(id) }
+  }
+  for (const [id, p] of [...fila]) {
+    if (tirarDaTela.has(id)) continue
+    const { error } = await supabase.from('atendimentos').upsert({
+      id, nome: p.nome, status: p.status, funcionario_nome: p.funcionario_nome, dispositivo_id: disp,
+      itens: p.itens.map((i) => ({ uid: i.uid, descricao: i.descricao, quantidade: i.quantidade, vendido_por: i.vendido_por })),
+      atualizado_em: new Date().toISOString(), concluido_em: null,
+    })
+    if (error) { console.warn('Atendimento não foi para o tablet', error.message); continue }
+    // Só tira da fila se não chegou versão mais nova enquanto enviava
+    if (fila.get(id) === p) fila.delete(id)
+    publicados.add(id)
+  }
 }
 
 /** Ticket excluído ou carrinho limpo: some da tela de separação (também quando a exclusão foi feita sem internet) */
@@ -112,6 +122,12 @@ export function useSeparados(id: string | undefined) {
 // ---------- Tablet ----------
 export const marcar = (id: string, uid: string, marca: Marca | null) =>
   supabase.rpc('marcar_separado', { p_id: id, p_uid: uid, p_marca: marca })
+
+/** Marca todos os itens como separados e tira da tela, de uma vez */
+export const todosSeparados = (a: Pick<Atendimento, 'itens'>): Record<string, Marca> =>
+  Object.fromEntries(a.itens.map((i) => [i.uid, { q: i.quantidade, d: i.descricao, v: i.vendido_por }]))
+export const separarTudoETirar = (a: Atendimento, quando: string) =>
+  supabase.from('atendimentos').update({ separados: todosSeparados(a), concluido_em: quando }).eq('id', a.id)
 
 export const concluir = (id: string) =>
   supabase.from('atendimentos').update({ concluido_em: new Date().toISOString() }).eq('id', id)

@@ -1,5 +1,5 @@
 // Fiados: quem está devendo, extrato por dia, imprimir e receber pagamento
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { dbLocal } from '../lib/db-local'
 import { extratoFiado, imprimirExtrato, porDia, receberFiado, saldosFiado, type Extrato, type SaldoFiado } from '../lib/fiado'
 import type { FormaPagamento, Funcionario } from '../lib/tipos'
@@ -17,8 +17,20 @@ const inicio = (p: Periodo) => {
   return d.toISOString()
 }
 
+const CACHE = 'fiados-saldos'
+const LIMITE_MS = 10000
+
+/** Se o servidor não responder em 10 s, desiste e tenta de novo (antes ficava esperando para sempre) */
+const comLimite = <T,>(p: Promise<T>) => Promise.race([
+  p, new Promise<never>((_, nao) => setTimeout(() => nao(new Error('demorou')), LIMITE_MS)),
+])
+
 export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; onVoltar: () => void }) {
-  const [lista, setLista] = useState<SaldoFiado[]>([])
+  // Começa com a última lista vista neste celular, para nunca abrir vazio enquanto carrega
+  const [lista, setLista] = useState<SaldoFiado[]>(() => {
+    try { return JSON.parse(localStorage.getItem(CACHE) || '[]') as SaldoFiado[] } catch { return [] }
+  })
+  const [carregando, setCarregando] = useState(true)
   const [busca, setBusca] = useState('')
   const [todos, setTodos] = useState(false)
   const [erro, setErro] = useState('')
@@ -33,11 +45,36 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
   const [aviso, setAviso] = useState('')
   const [corrigindo, setCorrigindo] = useState<string | null>(null)
 
+  const pedido = useRef(0)
+  const novaTentativa = useRef<ReturnType<typeof setTimeout> | null>(null)
   const carregar = () => {
-    setErro('')
-    saldosFiado().then(setLista).catch((e) => setErro(navigator.onLine ? (e as Error).message : 'Os fiados precisam de internet para juntar os 4 celulares.'))
+    const meu = ++pedido.current // só vale a resposta da leitura mais recente
+    if (novaTentativa.current) { clearTimeout(novaTentativa.current); novaTentativa.current = null }
+    setCarregando(true)
+    comLimite(saldosFiado())
+      .then((l) => {
+        if (meu !== pedido.current) return
+        setLista(l); setErro('')
+        try { localStorage.setItem(CACHE, JSON.stringify(l)) } catch { /* sem espaço */ }
+      })
+      .catch((e) => {
+        if (meu !== pedido.current) return
+        setErro(!navigator.onLine ? 'Sem internet: mostrando a última lista. Os fiados precisam de internet para juntar os 4 celulares.'
+          : (e as Error).message === 'demorou' ? 'O servidor demorou para responder. Tentando de novo…' : (e as Error).message)
+        novaTentativa.current = setTimeout(carregar, 5000)
+      })
+      .finally(() => { if (meu === pedido.current) setCarregando(false) })
   }
-  useEffect(carregar, [])
+  useEffect(() => () => { if (novaTentativa.current) clearTimeout(novaTentativa.current) }, [])
+  // A lista se atualiza sozinha (vendas fiado feitas em outros celulares), sem precisar do ⟳
+  useEffect(() => {
+    if (aberto) return
+    carregar()
+    const t = setInterval(carregar, 30000)
+    const voltar = () => { if (document.visibilityState === 'visible') carregar() }
+    document.addEventListener('visibilitychange', voltar)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', voltar) }
+  }, [aberto])
   useEffect(() => { void dbLocal.formas.toArray().then((l) => setFormas(l.filter((f) => f.tipo !== 'fiado').sort((a, b) => a.ordem - b.ordem))) }, [])
   const [versao, setVersao] = useState(0)
   useEffect(() => {
@@ -97,7 +134,7 @@ export function Fiados({ funcionario, onVoltar }: { funcionario: Funcionario; on
                 <b className={s.saldo > 0 ? 'devendo' : ''}>{brl(s.saldo)}</b>
               </button></li>
             ))}
-            {!visiveis.length && !erro && <li className="vazio">Ninguém devendo.</li>}
+            {!visiveis.length && !erro && <li className="vazio">{carregando ? 'Carregando…' : 'Ninguém devendo.'}</li>}
           </ul>
         </>
       ) : (

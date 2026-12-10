@@ -23,16 +23,25 @@ let audio: AudioContext | null = null
 function liberarSom() {
   try { audio ??= new AudioContext(); if (audio.state === 'suspended') void audio.resume() } catch { /* sem som */ }
 }
+/** Dois bipes fortes e curtos. Onda quadrada em ~2 kHz soa bem mais alto no alto-falante pequeno
+ *  do tablet do que a senoide de antes; o compressor deixa no volume máximo sem distorcer. */
 function beep() {
   if (!audio || audio.state !== 'running') return
-  const t = audio.currentTime
-  const o = audio.createOscillator(), g = audio.createGain()
-  o.type = 'sine'; o.frequency.value = 1000
-  g.gain.setValueAtTime(0.0001, t)
-  g.gain.exponentialRampToValueAtTime(0.5, t + 0.01)
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18)
-  o.connect(g).connect(audio.destination)
-  o.start(t); o.stop(t + 0.2)
+  const comp = audio.createDynamicsCompressor()
+  comp.threshold.value = -6; comp.ratio.value = 4
+  comp.connect(audio.destination)
+  const t0 = audio.currentTime
+  for (const [inicio, freq] of [[0, 2000], [0.2, 2400]] as const) {
+    const t = t0 + inicio
+    const o = audio.createOscillator(), g = audio.createGain()
+    o.type = 'square'; o.frequency.value = freq
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(1, t + 0.01)
+    g.gain.setValueAtTime(1, t + 0.12)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16)
+    o.connect(g).connect(comp)
+    o.start(t); o.stop(t + 0.17)
+  }
 }
 
 /** Aparece na tela? */
@@ -215,9 +224,16 @@ function Painel() {
     return () => window.removeEventListener('pointerdown', tocou)
   }, [])
   const conhecidos = useRef<Set<string> | null>(null)
+  const [piscando, setPiscando] = useState<Set<string>>(new Set())
   useEffect(() => {
     const ids = new Set(visiveis.map((a) => a.id))
-    if (conhecidos.current && [...ids].some((id) => !conhecidos.current!.has(id))) beep()
+    const chegaram = conhecidos.current ? [...ids].filter((id) => !conhecidos.current!.has(id)) : []
+    if (chegaram.length) {
+      beep()
+      // O pedido novo pisca por alguns segundos, para quem não ouviu o som
+      setPiscando((p) => new Set([...p, ...chegaram]))
+      setTimeout(() => setPiscando((p) => { const n = new Set(p); for (const id of chegaram) n.delete(id); return n }), 6000)
+    }
     if (conhecidos.current || carregouEm.current) conhecidos.current = ids // a primeira leitura não apita
   }, [visiveis])
 
@@ -287,7 +303,7 @@ function Painel() {
       ) : (
         <main className="sep-colunas" style={{ '--colunas': Math.min(visiveis.length, 4) } as React.CSSProperties}>
           {visiveis.map((a) => (
-            <Coluna key={a.id} a={a} celular={a.dispositivo_id != null ? celulares.get(a.dispositivo_id) ?? `Celular ${a.dispositivo_id}` : null}
+            <Coluna key={a.id} a={a} novo={piscando.has(a.id)} celular={a.dispositivo_id != null ? celulares.get(a.dispositivo_id) ?? `Celular ${a.dispositivo_id}` : null}
               onMarcar={(uid, m) => void alternar(a, uid, m)} onTirar={() => void separarTudo(a)} />
           ))}
         </main>
@@ -296,8 +312,8 @@ function Painel() {
   )
 }
 
-function Coluna({ a, celular, onMarcar, onTirar }: {
-  a: Atendimento; celular: string | null
+function Coluna({ a, novo, celular, onMarcar, onTirar }: {
+  a: Atendimento; novo: boolean; celular: string | null
   onMarcar: (uid: string, m: Marca | null) => void; onTirar: () => void
 }) {
   const fora = removidos(a)
@@ -307,7 +323,7 @@ function Coluna({ a, celular, onMarcar, onTirar }: {
     onMarcar(i.uid, situacao(i, a.separados) === 'separado' ? null : { q: i.quantidade, d: i.descricao, v: i.vendido_por })
 
   return (
-    <section className={`sep-coluna st-${a.status}${completo ? ' completo' : ''}`}>
+    <section className={`sep-coluna st-${a.status}${completo ? ' completo' : ''}${novo ? ' novo' : ''}`}>
       <div className="sep-cabeca">
         <h2>{a.nome}</h2>
         <div className="sep-info">

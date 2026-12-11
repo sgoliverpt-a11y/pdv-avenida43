@@ -1,12 +1,13 @@
 // Bloco "Enviar pelo WhatsApp" do painel do recibo: telefone do cadastro do cliente (ou digitado).
 // Principal: manda a IMAGEM do recibo (igual à impressa). Sem API paga: copia a imagem, abre a conversa
-// do cliente no WhatsApp e o funcionário cola (Ctrl+V) e envia. Ainda dá para mandar como texto.
+// do cliente no app WhatsApp para Windows e o funcionário cola (Ctrl+V) e envia. Ainda dá para mandar como texto.
+// Se o app não abrir, há o link para o WhatsApp Web.
 // Sem cliente ou sem telefone, digita na hora e pode salvar no cadastro.
 import { useEffect, useState } from 'react'
 import { numeroVenda } from '../lib/util'
 import type { ReciboItem, ReciboResumo } from './vendas'
 import {
-  baixarImagem, copiarImagem, imagemRecibo, linkConversa, linkWhatsapp, lojaParaTexto, salvarTelefoneCliente,
+  abrirNoApp, baixarImagem, copiarImagem, imagemRecibo, linkApp, linkConversa, linkWhatsapp, lojaParaTexto, salvarTelefoneCliente,
   telefoneDoCliente, telefoneWhatsapp, textoRecibo, type LojaTexto,
 } from './whatsapp'
 
@@ -19,6 +20,7 @@ export function EnviarWhatsapp({ recibo: r, itens }: { recibo: ReciboResumo; ite
   const [salvar, setSalvar] = useState(true)
   const [msg, setMsg] = useState('')
   const [erro, setErro] = useState('')
+  const [web, setWeb] = useState('') // link do WhatsApp Web, caso o app do Windows não abra
 
   useEffect(() => {
     let vivo = true
@@ -45,7 +47,7 @@ export function EnviarWhatsapp({ recibo: r, itens }: { recibo: ReciboResumo; ite
 
   /** Confere o número antes de abrir o WhatsApp */
   function conferir() {
-    setErro(''); setMsg('')
+    setErro(''); setMsg(''); setWeb('')
     if (!numero) { setErro('Digite o celular com DDD, ex.: (21) 99999-8888.'); return false }
     return true
   }
@@ -61,7 +63,8 @@ export function EnviarWhatsapp({ recibo: r, itens }: { recibo: ReciboResumo; ite
     if (!imagem || !conferir()) return
     const copiou = await copiarImagem(imagem.blob)
     if (!copiou) baixarImagem(imagem.blob, nomeArquivo)
-    window.open(linkConversa(numero!), '_blank', 'noopener')
+    abrirNoApp(linkApp(numero!))
+    setWeb(linkConversa(numero!))
     await guardarTelefone(copiou
       ? 'Imagem copiada. Na conversa do WhatsApp, aperte Ctrl+V e depois Enter.'
       : `O navegador não deixou copiar, então a imagem foi baixada (${nomeArquivo}). Arraste o arquivo para a conversa do WhatsApp.`)
@@ -69,7 +72,8 @@ export function EnviarWhatsapp({ recibo: r, itens }: { recibo: ReciboResumo; ite
 
   async function enviarTexto() {
     if (!conferir()) return
-    window.open(linkWhatsapp(numero!, texto), '_blank', 'noopener')
+    abrirNoApp(linkApp(numero!, texto))
+    setWeb(linkWhatsapp(numero!, texto))
     await guardarTelefone('Conversa aberta com o recibo em texto.')
   }
 
@@ -93,7 +97,7 @@ export function EnviarWhatsapp({ recibo: r, itens }: { recibo: ReciboResumo; ite
           {podeSalvar && <label className="adm-check"><input type="checkbox" checked={salvar} onChange={(e) => setSalvar(e.target.checked)} /> Salvar este número no cadastro de {r.cliente_nome}</label>}
           {erroImagem && <p className="adm-erro">{erroImagem}</p>}
           {erro && <p className="adm-erro">{erro}</p>}
-          {msg && <p className="whats-aviso">{msg}</p>}
+          {msg && <p className="whats-aviso">{msg}{web && <> O WhatsApp não abriu? <a href={web} target="_blank" rel="noopener noreferrer">Abrir no WhatsApp Web</a>.</>}</p>}
           <div className="linha-botoes">
             <button className="adm-botao whats" disabled={!imagem || !telefone.trim()} onClick={() => void enviarImagem()}>
               {imagem || erroImagem ? 'Enviar imagem pelo WhatsApp' : 'Preparando a imagem…'}

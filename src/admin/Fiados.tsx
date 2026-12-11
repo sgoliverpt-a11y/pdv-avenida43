@@ -1,7 +1,8 @@
-// Fiados: quem deve e quanto, extrato por dia com os itens, pagamentos e texto pronto para mandar no WhatsApp.
+// Fiados: quem deve e quanto, extrato por dia com os itens, pagamentos, texto pronto para o WhatsApp e extrato em PDF.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { brl, dataHora, lerNumero, qtd, semAcento } from '../lib/util'
 import { CorrigirNota } from './CorrigirNota'
+import { EnviarExtratoPdf } from './EnviarExtratoPdf'
 import { apagarPagamento, carregarFormas, carregarSaldos, extrato, porDia, registrarPagamento, type CompraAdm, type FormaAdm, type PagamentoAdm, type SaldoAdm } from './fiados'
 
 type Periodo = 'tudo' | 'mes' | '30' | '7'
@@ -191,6 +192,8 @@ function ExtratoFiado({ saldo, formas, onFechar, onMudou }: { saldo: SaldoAdm; f
             </div>
             <button className="adm-botao secundario" disabled={!dados} onClick={() => void copiar()}>{copiado ? 'Copiado ✓' : 'Copiar para WhatsApp'}</button>
           </div>
+
+          <EnviarExtratoPdf saldo={saldo} desde={inicio(periodo)} dados={dados} />
 
           {dados == null ? <p className="suave">Carregando…</p> : <>
             {!grupos.length && <p className="suave">Nenhuma compra no fiado neste período.</p>}

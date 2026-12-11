@@ -34,6 +34,8 @@ export default defineConfig({
         // Fotos, logo e telas ficam no celular para vender sem internet
         globPatterns: ['**/*.{js,css,html,png,webp,svg,webmanifest}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        // O PDF do extrato (jsPDF e o que ele carrega) é só do back office: não vai para o celular
+        globIgnores: ['**/jspdf*.js', '**/html2canvas*.js', '**/purify*.js', '**/index.es-*.js'],
         // Fotos enviadas pelo back office (Supabase Storage): guardadas no celular na primeira vez que aparecem.
         // Cada troca de foto gera um arquivo novo, então o cache nunca fica com a foto velha.
         runtimeCaching: [{

@@ -27,9 +27,11 @@ export async function bytesRecibo(v: Venda, cfg: Config, nomePdv: string, opts: 
   return (await papelRecibo(v, cfg, nomePdv, opts)).bytes()
 }
 
-/** Recibo do cliente, no layout do Loyverse (letra do celular, em negrito) */
-export async function papelRecibo(v: Venda, cfg: Config, nomePdv: string, opts: { segundaVia?: boolean } = {}) {
-  const p = new Papel()
+/** Recibo do cliente, no layout do Loyverse (letra do celular, em negrito).
+ *  opts.escala: só para a imagem enviada pelo WhatsApp (não serve para imprimir). */
+export async function papelRecibo(v: Venda, cfg: Config, nomePdv: string,
+  opts: { segundaVia?: boolean; cancelada?: boolean; escala?: number } = {}) {
+  const p = new Papel(6000, opts.escala ?? 1)
   const num = numeroVenda(v.dispositivo_id, v.numero_local)
   const l = await logo(cfg)
   if (l) p.bits(l)
@@ -37,6 +39,7 @@ export async function papelRecibo(v: Venda, cfg: Config, nomePdv: string, opts: 
   if (cfg.loja.subtitulo) p.texto(cfg.loja.subtitulo, { alinhar: 'centro', negrito: false })
   if (opts.segundaVia) p.espaco(6).texto('*** 2ª VIA ***', { alinhar: 'centro' })
   if (v.tipo === 'reembolso') p.espaco(6).texto('*** DEVOLUÇÃO ***', { alinhar: 'centro' })
+  if (opts.cancelada) p.espaco(6).texto('*** VENDA CANCELADA ***', { alinhar: 'centro' })
   p.espaco(14)
     .texto(`Pedido: ${num}`, { negrito: false })
   if (v.cliente_nome) p.texto(`Cliente: ${v.cliente_nome}`, { negrito: false })

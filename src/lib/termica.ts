@@ -15,11 +15,15 @@ export class Papel {
   private c = document.createElement('canvas')
   private ctx: CanvasRenderingContext2D
   private y = 0
+  private escala: number
 
-  constructor(alturaMax = 6000) {
-    this.c.width = LARGURA
-    this.c.height = alturaMax
+  /** escala > 1 só para imagem (PNG para o WhatsApp): mesmo layout, letra mais nítida. A impressão usa 1. */
+  constructor(alturaMax = 6000, escala = 1) {
+    this.escala = escala
+    this.c.width = LARGURA * escala
+    this.c.height = alturaMax * escala
     this.ctx = this.c.getContext('2d', { willReadFrequently: true })!
+    if (escala !== 1) this.ctx.scale(escala, escala)
     this.ctx.fillStyle = '#fff'
     this.ctx.fillRect(0, 0, LARGURA, alturaMax)
     this.ctx.fillStyle = '#000'
@@ -85,13 +89,22 @@ export class Papel {
       const v = preto ? 0 : 255, i = (yy * b.larguraBytes * 8 + x) * 4
       img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255
     }
-    this.ctx.putImageData(img, 0, this.y)
+    if (this.escala === 1) this.ctx.putImageData(img, 0, this.y)
+    else {
+      // putImageData ignora a escala; desenha por um canvas de apoio, sem suavizar (logo em 1 bit)
+      const tmp = document.createElement('canvas'); tmp.width = img.width; tmp.height = img.height
+      tmp.getContext('2d')!.putImageData(img, 0, 0)
+      this.ctx.imageSmoothingEnabled = false
+      this.ctx.drawImage(tmp, 0, this.y)
+      this.ctx.imageSmoothingEnabled = true
+    }
     this.y += b.altura + 6
     return this
   }
 
   /** Converte o papel em 1 bit (corte simples, um pouco generoso para a letra sair grossa) */
   paraBits() {
+    if (this.escala !== 1) throw new Error('Papel com escala é só para imagem, não para impressão')
     const h = Math.max(1, Math.ceil(this.y))
     const d = this.ctx.getImageData(0, 0, LARGURA, h).data
     const lb = LARGURA / 8
@@ -109,11 +122,21 @@ export class Papel {
     return new Esc().imagem(b.bits, b.larguraBytes, b.altura).avanca(4).corte().bytes()
   }
 
+  /** Só a parte usada do papel, no tamanho da escala */
+  private recortado() {
+    const h = Math.max(1, Math.ceil(this.y * this.escala))
+    const out = document.createElement('canvas'); out.width = LARGURA * this.escala; out.height = h
+    out.getContext('2d')!.drawImage(this.c, 0, 0)
+    return out
+  }
+
   /** Para a prévia na tela (PNG) */
   png() {
-    const h = Math.max(1, Math.ceil(this.y))
-    const out = document.createElement('canvas'); out.width = LARGURA; out.height = h
-    out.getContext('2d')!.drawImage(this.c, 0, 0)
-    return out.toDataURL('image/png')
+    return this.recortado().toDataURL('image/png')
+  }
+
+  /** PNG em Blob, para copiar para a área de transferência ou baixar */
+  pngBlob(): Promise<Blob> {
+    return new Promise((ok, falha) => this.recortado().toBlob((b) => (b ? ok(b) : falha(new Error('Não deu para gerar a imagem'))), 'image/png'))
   }
 }

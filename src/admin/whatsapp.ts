@@ -1,6 +1,8 @@
 // Envio do recibo pelo WhatsApp sem API paga: monta o texto e abre o link wa.me
 // (no PC abre o WhatsApp Web ou o app do WhatsApp, com a conversa e a mensagem prontas).
+import { papelRecibo } from '../lib/recibo'
 import { supabase } from '../lib/supabase'
+import type { Config, Venda } from '../lib/tipos'
 import { brl, numeroVenda, qtd } from '../lib/util'
 import type { ReciboItem, ReciboResumo } from './vendas'
 
@@ -55,3 +57,54 @@ export async function salvarTelefoneCliente(id: string, telefone: string) {
   const { error } = await supabase.from('clientes').update({ telefone }).eq('id', id)
   if (error) throw new Error(error.message)
 }
+
+// ---------------------------------------------------------------------------
+// Recibo como imagem (igual ao impresso), para colar no WhatsApp
+// ---------------------------------------------------------------------------
+
+async function configDaLoja(): Promise<Config> {
+  const { data, error } = await supabase.from('configuracoes').select('chave, valor')
+  if (error) throw new Error(error.message)
+  const m = Object.fromEntries((data ?? []).map((c) => [c.chave, c.valor])) as Partial<Config>
+  return {
+    ...m,
+    loja: { nome: 'Avenida 43', subtitulo: '', whatsapp: '', retirada: 'Retirar na Loja', ...(m.loja ?? {}) },
+    recibo: { rodape: '', imprimir_separacao: true, ...(m.recibo ?? {}) },
+  }
+}
+
+async function nomeDoPdv(id: number): Promise<string> {
+  const { data } = await supabase.from('dispositivos').select('nome').eq('id', id).maybeSingle()
+  return (data?.nome as string | undefined) || `PDV ${id}`
+}
+
+/** PNG do recibo no mesmo layout da impressora (em dobro, para ficar nítido no celular do cliente) */
+export async function imagemRecibo(r: ReciboResumo, itens: ReciboItem[]): Promise<Blob> {
+  const [cfg, pdv] = await Promise.all([configDaLoja(), nomeDoPdv(r.dispositivo_id)])
+  const venda: Venda = {
+    id: r.id, tipo: r.tipo, dispositivo_id: r.dispositivo_id, numero_local: r.numero_local,
+    cliente_id: r.cliente_id, cliente_nome: r.cliente_nome, funcionario_id: null, funcionario_nome: r.funcionario_nome,
+    subtotal: r.subtotal, desconto: r.desconto, total: r.total, observacao: r.observacao, criada_em: r.criada_em,
+    itens: itens.map((i) => ({ linha: i.linha, variante_id: '', descricao: i.descricao, vendido_por: i.vendido_por,
+      quantidade: i.quantidade, preco_unitario: i.preco_unitario, total: i.total })),
+    pagamentos: r.pagamentos.map((p) => ({ forma_pagamento_id: p.forma_pagamento_id ?? 0, forma_nome: p.forma_nome, valor: p.valor, troco: p.troco })),
+  }
+  const papel = await papelRecibo(venda, cfg, pdv, { cancelada: r.status === 'cancelada', escala: 2 })
+  return papel.pngBlob()
+}
+
+/** Copia a imagem para a área de transferência (Chrome/Edge no PC). false se o navegador não deixar. */
+export async function copiarImagem(blob: Blob): Promise<boolean> {
+  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return false
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); return true }
+  catch { return false }
+}
+
+export function baixarImagem(blob: Blob, nome: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a'); a.href = url; a.download = nome
+  document.body.appendChild(a); a.click(); a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+export const linkConversa = (telefone: string) => `https://wa.me/${telefone}`

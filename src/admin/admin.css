@@ -221,9 +221,11 @@ td .linha-form { align-items: center; }
 .whats-form { margin: 14px 0; }
 .adm-botao.whats { background: #1f9d55; border-color: #1f9d55; color: #fff; }
 .adm-botao.whats:hover:not(:disabled) { background: #188146; }
-.whats-corpo { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
-.whats-campos { flex: 1 1 260px; min-width: 0; }
-.whats-previa { width: 190px; max-height: 340px; object-fit: cover; object-position: top; border: 1px solid #e4e4e0; border-radius: 6px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .12); }
+/* Prévia embaixo dos botões (ao lado, ela cobria o segundo botão no painel estreito) */
+.whats-corpo { display: grid; gap: 14px; }
+.whats-campos { display: grid; gap: 10px; min-width: 0; }
+.whats-form .linha-botoes { flex-wrap: wrap; }
+.whats-previa { width: 200px; max-height: 360px; object-fit: cover; object-position: top; border: 1px solid #e4e4e0; border-radius: 6px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .12); }
 .whats-aviso { background: #eaf6ee; border: 1px solid #bfe3cb; border-radius: 6px; padding: 8px 10px; font-size: .9rem; }
 
 /* Corrigir nota (editar/excluir) */

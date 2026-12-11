@@ -1,5 +1,5 @@
 // Envio do recibo pelo WhatsApp sem API paga: monta o texto e abre o link wa.me
-// (no PC abre o WhatsApp Web ou o app do WhatsApp, com a conversa e a mensagem prontas).
+// (no PC abre o app WhatsApp para Windows pelo link whatsapp://; o WhatsApp Web fica como alternativa).
 import { papelRecibo } from '../lib/recibo'
 import { supabase } from '../lib/supabase'
 import type { Config, Venda } from '../lib/tipos'
@@ -108,3 +108,12 @@ export function baixarImagem(blob: Blob, nome: string) {
 }
 
 export const linkConversa = (telefone: string) => `https://wa.me/${telefone}`
+
+/** Link que abre direto o app WhatsApp para Windows (protocolo whatsapp://), sem passar pelo WhatsApp Web */
+export const linkApp = (telefone: string, texto?: string) =>
+  `whatsapp://send?phone=${telefone}${texto ? `&text=${encodeURIComponent(texto)}` : ''}`
+
+/** Abre o app do WhatsApp no PC. O Chrome pode perguntar "Abrir WhatsApp?" na primeira vez. */
+export function abrirNoApp(url: string) {
+  window.location.href = url
+}
